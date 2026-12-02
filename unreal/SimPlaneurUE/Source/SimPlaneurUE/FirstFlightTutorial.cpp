@@ -12,6 +12,7 @@ void ASlopeFlightPawn::StartFirstFlightTutorial()
 {
     if(!bModelReady || !bAppearanceReady || !bMenuOpen) return;
     if(IsTutorialActive()) EndFirstFlightTutorial();
+    StopChallengeCourse();
     FHitResult Spawn, Target, Sock;
     const FVector Start(ASlopeWorld::ChaletX+430,ASlopeWorld::ChaletY,0);
     // Provisional point, easily replaced after the pilot's site reconnaissance.

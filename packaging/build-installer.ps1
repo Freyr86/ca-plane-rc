@@ -1,6 +1,6 @@
 param(
     [string]$EngineRoot = 'C:\Program Files\Epic Games\UE_5.8',
-    [string]$Version = '0.5.10',
+    [string]$Version = '0.5.11',
     [switch]$SkipPackage
 )
 $ErrorActionPreference = 'Stop'

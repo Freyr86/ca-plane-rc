@@ -1,10 +1,16 @@
-﻿# Idées de développement restantes
+# Idées de développement restantes
 
-Carnet de Ça plane ! · Mise à jour du 16 novembre 2026. Les idées sont regroupées par thème, sans ordre de priorité sauf la prochaine implémentation indiquée ci-dessous.
+Carnet de Ça plane ! · Mise à jour du 2 décembre 2026. Les idées sont regroupées par thème, sans ordre de priorité.
 
-## Prochaine implémentation — télécabine fixe
+## Exploration et parcours — réalisation du 26 novembre 2026
 
-Demande conservée le 16 novembre 2026. Ludovic fait une pause : reprendre ce chantier à son retour, sans commencer la réalisation pendant la pause.
+Faune discrète et petits massifs végétaux, marche progressive avec balancement réglable, carte couleur du décor actuel et éditeur de parcours à zones cylindriques intégrés à la version 0.5.11. Les parcours sont enregistrables, avec chronométrage et record personnel. [Fonctionnement et captures](EXPLORATION_ET_PARCOURS.md). Les évolutions de l’historique des vols, du rejeu et du multijoueur ci-dessous restent distinctes de ces défis locaux.
+
+Ajustements intégrés après le premier essai : marche et course accélérées de 20 % (**3,6 et 7,8 m/s**), balancement latéral légèrement accru, rencontres avec la faune occasionnelles et variables sans emplacements ni repères fixes. La carte passe en plein écran avec une barre basse commune à l’éditeur ; celui-ci conserve un panneau flottant à droite et revient à la carte par **Échap** ou **Retour carte**, en protégeant le brouillon. Le bilan de livraison est regroupé dans les [notes de version 0.5.11](RELEASE_v0.5.11.md).
+
+## Télécabine fixe — réalisation du 23 novembre 2026
+
+Demande conservée le 16 novembre 2026, reprise à la demande de Ludovic le 23 novembre. Réalisation et vérifications détaillées dans [TELECABINE.md](TELECABINE.md).
 
 - **Gare de départ : X 212 m, Y −2797 m.**
 - **Gare d’arrivée : X 190 m, Y −3238 m.** Liaison d’environ 442 m horizontalement.
@@ -13,7 +19,7 @@ Demande conservée le 16 novembre 2026. Ludovic fait une pause : reprendre ce ch
 - Vérifier la garde au sol, les collisions, l’intégration visuelle et compiler une version testable.
 - Estimation communiquée : **2 à 3 heures** pour un décor fixe soigné intégré et testé ; **4 à 6 heures** pour une finition très détaillée observable de près. La finition très détaillée n’a pas été choisie explicitement.
 
-État : possibilités techniques examinées en lecture seule ; aucun élément de télécabine créé. La hauteur et l’espacement des pylônes restent à déterminer d’après le relief. Le code existant fournit des éléments de construction réutilisables, mais aucun modèle dédié de télécabine n’a été identifié.
+État : deux gares, six pylônes, câbles et cabine fixe intégrés à la version 0.5.11. Visite directe depuis la carte. La gare haute accueille le site de vol 05, avec aire de décollage à côté de la ligne, manche à air et accès par le sélecteur de sites ou le bouton « Voler au sommet ». L’animation des cabines et le transport du pilote restent des évolutions ultérieures, non demandées pour cette première version.
 
 ## Vol et multijoueur
 

@@ -27,6 +27,7 @@ public:
     static constexpr float PilotY = -1800.f;
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void Tick(float DeltaSeconds) override;
     static constexpr int32 MinGrassDistance = 20;
     static constexpr int32 MaxGrassDistance = 500;
@@ -86,6 +87,9 @@ private:
     UMaterialInstanceDynamic* WeatherClouds=nullptr;
     void BuildLaunchSite();
     void BuildCirqueFurniture();
+    void BuildGondola();
+    void BuildGondolaTerrain();
+    void BuildGondolaLaunch();
     void BuildChalet(double X,double Y,bool Terrace);
     void UpdateWindsock(float DeltaSeconds, double WeatherTime);
     struct FSiteWindsock

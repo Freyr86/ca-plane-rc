@@ -24,6 +24,7 @@
 #include "SlopeWorld.h"
 #include "Airfield.h"
 #include "CirqueSite.h"
+#include "GondolaLaunch.h"
 #include "SceneContact.h"
 #include "PilotMovement.h"
 #include "EngineUtils.h"
@@ -342,9 +343,31 @@ void ASlopeFlightPawn::TestMenu(float Elapsed)
         case 23: Shot(TEXT("site-04-accueil.png")); break;
         case 24: OK=Click(TEXT("OpenMap")) && Click(TEXT("MapCentre")); break;
         case 25: Shot(TEXT("site-04-carte.png")); break;
-        case 26: OK=Click(TEXT("Back")) && Click(TEXT("SITE DE VOL+")) && LaunchSiteNumber()==1
+        case 26:
+        {
+            OK=Click(TEXT("Back")) && Click(TEXT("SITE DE VOL+")) && LaunchSiteNumber()==5
+                && FVector2D::Distance(FVector2D(PilotPosition()),GondolaLaunch::Pilot)<1.
+                && FMath::Abs(FMath::FindDeltaAngleDegrees(LaunchHeading,GondolaLaunch::Heading))<.01f;
+            const FTransform First=MenuCameraPose();
+            const double SavedTime=TourTime;
+            TourTime+=12.;
+            const FTransform Later=MenuCameraPose();
+            TourTime=SavedTime;
+            const FVector Eye=First.GetLocation(),NextEye=Later.GetLocation();
+            OK=OK && FVector::Dist(Eye,NextEye)>100.
+                && Eye.Z>ASlopeWorld::TerrainHeightCm(Eye.X,Eye.Y)+1199.
+                && NextEye.Z>ASlopeWorld::TerrainHeightCm(NextEye.X,NextEye.Y)+1199.
+                && Click(TEXT("SITE DE VOL+")) && LaunchSiteNumber()==1
+                && Click(TEXT("SITE DE VOL-")) && LaunchSiteNumber()==5
                 && Click(TEXT("SITE DE VOL-")) && LaunchSiteNumber()==4
-                && Click(TEXT("SITE DE VOL-")) && LaunchSiteNumber()==3 && Click(TEXT("Fly")) && IsWalking(); break;
+                && Click(TEXT("SITE DE VOL-")) && LaunchSiteNumber()==3
+                && Click(TEXT("OpenMap")) && Click(TEXT("MapGondolaLaunch"))
+                && LaunchSiteNumber()==5 && !bMenuOpen && !IsNoclip() && IsWalking() && IsHeldForLaunch();
+            OpenMenu();
+            OK=OK && Click(TEXT("SITE DE VOL-")) && LaunchSiteNumber()==4
+                && Click(TEXT("SITE DE VOL-")) && LaunchSiteNumber()==3 && Click(TEXT("Fly")) && IsWalking();
+            break;
+        }
         case 27: SendKey(EKeys::SpaceBar,IE_Pressed); break;
         case 28: OK=!IsHeldForLaunch() && !Flight.IsStopped() && ContactKind.IsNone();
             SendKey(EKeys::SpaceBar,IE_Released); OpenMenu(); OK=OK && Click(TEXT("Credits")); break;
@@ -822,7 +845,8 @@ void ASlopeFlightPawn::TestMenu(float Elapsed)
                 FVector::Dist(TargetPosition,MenuProofLocation),WeatherSeconds-MenuProofWeather);
             {
             FHitResult Ground;
-            OK=IsNoclip() && TargetPosition.Equals(MenuProofLocation,.01) && WeatherSeconds==MenuProofWeather
+            // Exploration freezes the aircraft, but keeps weather and rotors alive.
+            OK=IsNoclip() && TargetPosition.Equals(MenuProofLocation,.01) && WeatherSeconds>MenuProofWeather
                 && FVector::Dist2D(NoclipPosition,MenuProofCamera)>800. && FMath::Abs(NoclipRotation.Yaw)>1.f
                 && FindPilotGround(NoclipPosition,Ground,true) && FMath::IsNearlyEqual(NoclipPosition.Z-Ground.ImpactPoint.Z,85.,1.);
             }
@@ -832,9 +856,10 @@ void ASlopeFlightPawn::TestMenu(float Elapsed)
         case 47:
             OK=NoclipPosition.Z>MenuProofCamera.Z+20000. && IsHeldForLaunch() && !IsThrowing();
             SendKey(EKeys::SpaceBar,IE_Released); SendKey(EKeys::LeftShift,IE_Released);
-            OpenMenu(); MenuProofCamera=NoclipPosition; break;
+            OpenMenu(); MenuProofCamera=NoclipPosition; MenuProofWeather=WeatherSeconds; break;
         case 48:
-            OK=NoclipPosition.Equals(MenuProofCamera,.01) && Click(TEXT("Fly")) && IsNoclip();
+            OK=NoclipPosition.Equals(MenuProofCamera,.01) && WeatherSeconds==MenuProofWeather
+                && Click(TEXT("Fly")) && IsNoclip();
             Shot(TEXT("noclip-exploration.png")); break;
         case 49: SendKey(EKeys::F12,IE_Pressed); break;
         case 50:
@@ -865,8 +890,8 @@ void ASlopeFlightPawn::TestMenu(float Elapsed)
             FHitResult Ground;
             const double Walked=FVector2D(PilotPosition()-MenuProofCamera).Size();
             const double Duration=Elapsed-MenuProofWeather;
-            // The walking speed is now 550 cm/s. Bound distance by the actual
-            // key-hold duration; frame-time clamping may reduce the movement.
+            // Acceleration and braking are gradual. Bound the distance by the
+            // held-key duration at the walking speed, allowing a slower start.
             const bool OnGround=FindPilotGround(PilotPosition(),Ground) && PilotPosition().Equals(Ground.ImpactPoint,.1);
             OK=IsWalking() && Walked>50. && Walked<=PilotMovement::WalkSpeed*Duration+1.
                 && FMath::Abs(FMath::FindDeltaAngleDegrees(MenuProofHeading,LaunchHeading))>5.

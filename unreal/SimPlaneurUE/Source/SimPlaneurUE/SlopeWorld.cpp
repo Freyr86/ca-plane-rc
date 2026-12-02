@@ -1,9 +1,11 @@
 #include "SlopeWorld.h"
+#include "POISites.h"
 #include "Airfield.h"
 #include "SlopeFlightPawn.h"
 #include "ValleyLandscape.h"
 #include "CirqueLandscape.h"
 #include "CirqueWall.h"
+#include "GondolaRoute.h"
 #include "VegetationWind.h"
 #include "SceneContact.h"
 #include "GliderDynamics.h"
@@ -160,7 +162,7 @@ float ASlopeWorld::TerrainHeightCm(float X, float Y)
     const float Range = FVector2D(X-PilotX,Y-PilotY).Size();
     if (Range >= 26000.f)
     {
-        const float Natural=Valley::Height(X,Y);
+        const float Natural=Gondola::Height(X,Y,Valley::Height(X,Y));
         if (!AirfieldBounds.IsInside(FVector2D(X,Y))) return Natural;
         const FVector2D P=Airfield::Local(X,Y);
         // Grade the runway and the small apron; blend the earthworks into the hillside.
@@ -206,6 +208,7 @@ void ASlopeWorld::OnConstruction(const FTransform& Transform)
         CirqueWall::Build(this);
         BuildChalet(-74000.,8500.,false);
         BuildChalet(ChaletX,ChaletY,true);
+        BuildGondola();
     }
     SkyLight->RecaptureSky();
 }
@@ -280,11 +283,13 @@ void ASlopeWorld::BuildTerrain()
     BuildTerrainSection(2, 448, MountainStep, FVector2D(-560000,-560000),FBox2D(ValleyMin,-ValleyMin),0.f);
     BuildTerrainSection(3,int32(AirfieldSize/AirfieldStep),AirfieldStep,AirfieldMin,FBox2D(ForceInit),MountainStep);
     BuildTerrainSection(4,int32(CirqueSize/CirqueStep),CirqueStep,CirqueMin,FBox2D(ForceInit),MountainStep);
+    BuildGondolaTerrain();
     BuildLake();
 }
 
 float ASlopeWorld::TerrainGridSpacing(float X,float Y)
 {
+    if(Gondola::InPatch(X,Y)) return Gondola::TerrainStep;
     if (CirqueBounds.IsInside(FVector2D(X,Y))) return RefineCirqueCell(X,Y)?CliffStep:CirqueStep;
     if (AirfieldBounds.IsInside(FVector2D(X,Y))) return AirfieldStep;
     if (X>=PatchMin.X && X<PatchMin.X+PatchSize && Y>=PatchMin.Y && Y<PatchMin.Y+PatchSize) return FineStep;
@@ -293,6 +298,7 @@ float ASlopeWorld::TerrainGridSpacing(float X,float Y)
 
 float ASlopeWorld::TerrainVertexHeightCm(float X,float Y)
 {
+    if(Gondola::InPatch(X,Y)) return Gondola::VertexHeight(X,Y);
     const FVector2D High=CirqueMin+FVector2D(CirqueSize);
     if(X<CirqueMin.X || X>High.X || Y<CirqueMin.Y || Y>High.Y) return TerrainHeightCm(X,Y);
     auto AlongY=[&](float Step)
@@ -428,7 +434,7 @@ void ASlopeWorld::BuildTerrainSection(int32 Section, int32 Cells, float Spacing,
         {
             const float X = Origin.X + XIndex*Spacing, Y = Origin.Y + YIndex*Spacing;
             const FVector2D Mid(X+Spacing*.5f,Y+Spacing*.5f);
-            if ((Hole.bIsValid && Hole.IsInside(Mid)) || (Section==2 && (AirfieldBounds.IsInside(Mid) || CirqueBounds.IsInside(Mid))))
+            if ((Hole.bIsValid && Hole.IsInside(Mid)) || (Section==2 && (AirfieldBounds.IsInside(Mid) || CirqueBounds.IsInside(Mid) || Gondola::InPatch(Mid.X,Mid.Y))))
                 continue;
             if(Section==4 && RefineCirqueCell(X,Y))
             {
@@ -504,7 +510,8 @@ void ASlopeWorld::AddScenery()
         const FBox Bounds = Batch->GetStaticMesh()->GetBoundingBox();
         const float Scale = Height / FMath::Max(1.,Bounds.GetSize().Z);
         const float Z = ASlopeWorld::TerrainHeightCm(X,Y) - Bounds.Min.Z * Scale - Embed;
-        Batch->AddInstance(FTransform(FRotator(0,Random.FRandRange(0,360),0), FVector(X,Y,Z), FVector(Scale)));
+        const FTransform Transform(FRotator(0,Random.FRandRange(0,360),0),FVector(X,Y,Z),FVector(Scale));
+        if(!POISites::Clearing(X,Y)) Batch->AddInstance(Transform);
     };
 
     auto* Oaks=Group(TEXT("/Game/ArchVis/SampleScene/Tree/HillTree_02"));
@@ -552,6 +559,8 @@ void ASlopeWorld::AddScenery()
                 || FVector2D::DistSquared(FVector2D(X,Y),Airfield::Hut)<FMath::Square(1500.)) continue;
             if (FVector2D(X-ChaletX-450.f,Y-ChaletY).SizeSquared()<FMath::Square(1550.f) ||
                 FVector2D(X+74000.f,Y-8500.f).SizeSquared()<FMath::Square(1000.f)) continue;
+            if(Gondola::Clearing(X,Y)) continue;
+            if(POISites::Clearing(X,Y)) continue;
             // Consume the same seeded random sequence before filtering: distant
             // stands outside the new site retain their previous appearance.
             if (CirqueSurface.Influence<.15f && CirqueSurface.Cliff<.12f && CirqueSurface.Scree<.20f)

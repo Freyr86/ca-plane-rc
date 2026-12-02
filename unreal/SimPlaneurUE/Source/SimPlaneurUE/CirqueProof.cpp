@@ -234,7 +234,7 @@ void ASlopeFlightPawn::TestCirque(float Elapsed)
                 bMenuOpen=false; bNoclip=false; bHeldForLaunch=true; bInBackpack=true;
                 PilotSite=Ground.ImpactPoint; PilotOffset=FVector2D::ZeroVector;
                 const FVector Before=PilotPosition();
-                for(int I=0;I<32;++I) MovePilot(FVector(-Outward,0),.02f,false);
+                for(int I=0;I<49;++I) MovePilot(FVector(-Outward,0),.02f,false);
                 return FVector::DotProduct(PilotPosition()-Before,FVector(-Outward,0));
             };
             const double GapTravel=WalkAcross(Passage->Centre,Passage->Outward);

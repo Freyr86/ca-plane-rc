@@ -1,4 +1,5 @@
 #include "FlightMenu.h"
+#include "POISites.h"
 #include "CompatibilityMode.h"
 #include "GameUpdater.h"
 #include "HAL/PlatformProcess.h"
@@ -8,6 +9,11 @@
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
 #include "FlightMap.h"
+#include "Slate/DeferredCleanupSlateBrush.h"
+#include "ChallengeCourseEditor.h"
+#include "Airfield.h"
+#include "CirqueSite.h"
+#include "GondolaLaunch.h"
 #include "ImageUtils.h"
 #include "Engine/Texture2D.h"
 #include "Widgets/Images/SImage.h"
@@ -141,6 +147,19 @@ namespace
             else if(Mark=="Settings"){for(int I=0;I<3;++I){float Y=7+I*9,U=I==1?20:10;Lines({{3,Y},{29,Y}},1);Lines({{U,Y-3},{U,Y+3}},3);}}
             else if(Mark=="Credits"){Lines({{3,6},{10,5},{16,8},{22,5},{29,6},{29,25},{22,24},{16,27},{10,24},{3,25},{3,6}});Lines({{16,8},{16,27}},1.3f);}
             else if(Mark=="Tutorial"){Lines({{2,12},{16,5},{30,12},{16,19},{2,12}});Lines({{7,15},{7,23},{16,27},{25,23},{25,15}});Lines({{30,12},{30,24}},1.3f);}
+            else if(Mark=="ZoomIn" || Mark=="ZoomOut"){
+                TArray<FVector2f> P;for(int I=0;I<=32;++I){float A=2*PI*I/32;P.Add({13+9*FMath::Cos(A),13+9*FMath::Sin(A)});}Lines(P);
+                Lines({{20,20},{29,29}},2.5f);Lines({{8,13},{18,13}});if(Mark=="ZoomIn")Lines({{13,8},{13,18}});
+            }else if(Mark=="Position"){
+                TArray<FVector2f> P;for(int I=0;I<=24;++I){float A=2*PI*I/24;P.Add({16+8*FMath::Cos(A),16+8*FMath::Sin(A)});}Lines(P);
+                Lines({{16,1},{16,10}});Lines({{16,22},{16,31}});Lines({{1,16},{10,16}});Lines({{22,16},{31,16}});
+            }else if(Mark=="OpenChallenges"){
+                Lines({{6,29},{6,3},{26,3},{22,10},{26,17},{6,17}});Lines({{11,3},{11,17}},1);Lines({{17,3},{17,17}},1);Lines({{6,10},{23,10}},1);
+            }else if(Mark=="Refresh"){
+                TArray<FVector2f> P;for(int I=0;I<=24;++I){float A=-.65f+5.f*I/24;P.Add({16+11*FMath::Cos(A),16+11*FMath::Sin(A)});}Lines(P);
+                Lines({{29,4},{27,12},{20,8}});
+            }else if(Mark=="Back") Lines({{14,5},{3,16},{14,27},{3,16},{30,16}},2.3f);
+            else if(Mark=="Stop") Lines({{6,6},{26,6},{26,26},{6,26},{6,6}},2.3f);
             else {Lines({{16,2},{16,15}},2.5f);TArray<FVector2f> P;for(int I=0;I<=24;++I){float A=-.9f+4.95f*I/24;P.Add({16+11*FMath::Cos(A),17+11*FMath::Sin(A)});}Lines(P,2.2f);}
             return L;
         }
@@ -418,9 +437,11 @@ void SFlightMenu::Construct(const FArguments& Args)
         })
         [
             SNew(SOverlay)
+            +SOverlay::Slot()
+            [SAssignNew(FullscreenBody,SBox).Visibility_Lambda([this]{return IsMapPage()?EVisibility::Visible:EVisibility::Collapsed;})]
             +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(24,20,0,34)
-            [ SNew(SBox).Visibility_Lambda([this]{return Page==EPage::Home?EVisibility::Collapsed:EVisibility::Visible;})
-              .WidthOverride_Lambda([this]{return FOptionalSize(Page==EPage::Map?790.f:Page==EPage::Devices?680.f:398.f);})
+            [ SNew(SBox).Visibility_Lambda([this]{return Page==EPage::Home || IsMapPage()?EVisibility::Collapsed:EVisibility::Visible;})
+              .WidthOverride_Lambda([this]{return FOptionalSize(Page==EPage::Devices?680.f:398.f);})
               [SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Gold).Padding(2)
                [SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Paper).Padding(FMargin(13,9))[PanelContent]]] ]
             +SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(24,16)
@@ -447,17 +468,17 @@ void SFlightMenu::Construct(const FArguments& Args)
               [SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Panel).Padding(FMargin(12,7))
                [SNew(SVerticalBox)
                 +SVerticalBox::Slot().AutoHeight()[Choice(TEXT("SITE DE VOL"),[this]{
-                    const TCHAR* Names[]={TEXT("01  ·  Prairie du lac"),TEXT("02  ·  Chalet du versant"),TEXT("03  ·  Piste des Alpages"),TEXT("04  ·  Belvédère du cirque")};
+                    const TCHAR* Names[]={TEXT("01  ·  Prairie du lac"),TEXT("02  ·  Chalet du versant"),TEXT("03  ·  Piste des Alpages"),TEXT("04  ·  Belvédère du cirque"),TEXT("05  ·  Sommet de la télécabine")};
                     return FString(Names[Plane->LaunchSiteNumber()-1]);
                 },[this](int32 Step){Plane->SwitchLaunchSite(Step);})]
                 +SVerticalBox::Slot().AutoHeight().Padding(0,5)[Line(Gold)]
                 +SVerticalBox::Slot().AutoHeight()[Live([this]{return FString(TEXT("MODÈLE    /    "))+Plane->ModelName();},12,Paper)]
                 +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[Button(TEXT("Explore"),TEXT("Explorer le site"),[this]{Plane->ExploreScene();})]]]]]
             +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(24,0,0,9)
-            [SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Ink).Padding(FMargin(8,2))[Text(TEXT("ÇA PLANE !    /    v")+Version,10,Paper,TEXT("Bold"))]]
+            [SNew(SBorder).Visibility_Lambda([this]{return IsMapPage()?EVisibility::Collapsed:EVisibility::Visible;}).BorderImage(Fill()).BorderBackgroundColor(Ink).Padding(FMargin(8,2))[Text(TEXT("ÇA PLANE !    /    v")+Version,10,Paper,TEXT("Bold"))]]
             +SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0,0,28,25)
             [
-                SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(FLinearColor(.008f,.02f,.023f,.81f)).Padding(FMargin(15,9))
+                SNew(SBorder).Visibility_Lambda([this]{return IsMapPage()?EVisibility::Collapsed:EVisibility::Visible;}).BorderImage(Fill()).BorderBackgroundColor(FLinearColor(.008f,.02f,.023f,.81f)).Padding(FMargin(15,9))
                 [ SNew(SVerticalBox)
                   +SVerticalBox::Slot().AutoHeight()[Live([this]{return FString::Printf(TEXT("SITE  %02d     /     VALLÉE ALPINE"),Plane->LaunchSiteNumber());},9,Gold)]
                   +SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)[Live([this]{const FVector2D P=Plane->MapPositionXY();return FString::Printf(TEXT("X %+.0f m    Y %+.0f m"),P.X,P.Y);},14,Paper)] ]
@@ -522,6 +543,10 @@ TSharedRef<SWidget> SFlightMenu::Choice(const FString& Name,TFunction<FString()>
 void SFlightMenu::Go(EPage Target)
 {
     CancelDisplayChange();
+    if(MapWidget) {SavedMapCentre=MapWidget->ViewCentre();SavedMapSpan=MapWidget->ViewSpan();bMapViewSaved=true;}
+    if(Target==EPage::Map) bMapSitesOpen=false;
+    if(Target!=EPage::Challenges) CourseEditor.Reset();
+    if(Target!=EPage::Challenges && Target!=EPage::Map) MapWidget.Reset();
     if (Page==EPage::Devices) Plane->Radio.LeaveMenu();
     Page=Target;
     if (Page == EPage::Hangar)
@@ -556,19 +581,24 @@ void SFlightMenu::Go(EPage Target)
 void SFlightMenu::Build()
 {
     First.Reset();
+    if(IsMapPage())
+    {
+        Body->SetContent(SNullWidget::NullWidget);TicketBody->SetContent(SNullWidget::NullWidget);
+        BuildMapPage();return;
+    }
+    FullscreenBody->SetContent(SNullWidget::NullWidget);
     TSharedRef<SVerticalBox> List=SNew(SVerticalBox);
     if (Page==EPage::Home) Home(*List);
     else
     {
         const FString Title=Page==EPage::Hangar ? TEXT("Le hangar") : Page==EPage::Map ? TEXT("Carte de la vallée") : Page==EPage::Devices ? TEXT("Périphériques") : Page==EPage::Weather ? TEXT("Météo") : Page==EPage::Vario ? TEXT("Vario sonore") : Page==EPage::Settings ? TEXT("Réglages") : Page==EPage::Credits ? TEXT("Crédits") : Page==EPage::Equipment ? TEXT("Matériel de lancement") : Page==EPage::Tutorials ? TEXT("Les tutoriels") : TEXT("Graphismes");
-        Add(*List,Text(Page==EPage::Updates?TEXT("Mises à jour"):Title,27,Ink,TEXT("BoldItalic")),4);
+        Add(*List,Text(Page==EPage::Challenges?TEXT("Défis et parcours"):Page==EPage::Updates?TEXT("Mises à jour"):Title,27,Ink,TEXT("BoldItalic")),4);
         Add(*List,Line(Ink),10);
         if (Page==EPage::Hangar) Hangar(*List);
         if (Page==EPage::Devices) Devices(*List);
         if (Page==EPage::Graphics) Graphics(*List);
         if (Page==EPage::Weather) Weather(*List);
         if (Page==EPage::Vario) Vario(*List);
-        if (Page==EPage::Map) Map(*List);
         if (Page==EPage::Tutorials) Tutorials(*List);
         if (Page==EPage::Updates) Updates(*List);
         if (Page==EPage::Equipment)
@@ -634,6 +664,10 @@ void SFlightMenu::Build()
             },11,MutedInk);
             ResistanceHint->SetAutoWrapText(true);
             Add(*List,ResistanceHint,12);
+            Add(*List,Choice(TEXT("CAMÉRA À PIED"),[this]{
+                const TCHAR* Names[]={TEXT("Fixe"),TEXT("Discrète"),TEXT("Naturelle")};
+                return FString(Names[Plane->WalkingCameraMotion()]);
+            },[this](int32 Step){Plane->SetWalkingCameraMotion((Plane->WalkingCameraMotion()+Step+3)%3);}),12);
             Add(*List,Button(TEXT("Devices"),TEXT("Radio et périphériques"),[this]{Go(EPage::Devices);}),6);
             Add(*List,Button(TEXT("Graphics"),TEXT("Graphismes et affichage"),[this]{Go(EPage::Graphics);}),6);
             Add(*List,Button(TEXT("Vario"),TEXT("Vario sonore"),[this]{Go(EPage::Vario);}),6);
@@ -651,7 +685,7 @@ void SFlightMenu::Build()
             auto ReportHelp=Text(TEXT("Sans compte joueur · le formulaire s’ouvre dans ton navigateur. Vérifie les informations avant de les envoyer à Ludovic."),11,MutedInk);
             ReportHelp->SetAutoWrapText(true); Add(*List,ReportHelp,12);
         }
-        if (ConfirmUntil==0.) Add(*List,Button(TEXT("Back"),Page==EPage::Map && bMapFromFlight?TEXT("Reprendre la session"):TEXT("Retour au menu"),[this]{if(Page==EPage::Map) CloseMap(); else Go(EPage::Home);}));
+        if (ConfirmUntil==0.) Add(*List,Button(TEXT("Back"),Page==EPage::Map && bMapFromFlight?TEXT("Reprendre la session"):TEXT("Retour au menu"),[this]{if(Page==EPage::Challenges && CourseEditor) CourseEditor->RequestClose(); else if(Page==EPage::Map) CloseMap(); else Go(EPage::Home);}));
     }
     if(Page==EPage::Home) {Body->SetContent(SNullWidget::NullWidget);TicketBody->SetContent(List);}
     else {TicketBody->SetContent(SNullWidget::NullWidget);Body->SetContent(List);}
@@ -680,6 +714,7 @@ void SFlightMenu::Home(SVerticalBox& List)
     Row("Hangar",TEXT("HANGAR"),[this]{Go(EPage::Hangar);});
     Row("Tutorial",TEXT("TUTO"),[this]{Go(EPage::Tutorials);});
     Row("OpenMap",TEXT("CARTE"),[this]{Go(EPage::Map);});
+    Row("OpenChallenges",TEXT("DÉFIS / COURSES"),[this]{OpenChallenges();});
     Row("Weather",TEXT("MÉTÉO"),[this]{Go(EPage::Weather);});
     Row("Settings",TEXT("RÉGLAGES"),[this]{Go(EPage::Settings);});
     Row("Credits",TEXT("CRÉDITS"),[this]{Go(EPage::Credits);});
@@ -1103,17 +1138,122 @@ void SFlightMenu::CloseMap()
     if (bMapFromFlight) { bMapFromFlight=false; Plane->Fly(); }
     else Go(EPage::Home);
 }
-void SFlightMenu::Map(SVerticalBox& List)
+void SFlightMenu::OpenChallenges()
 {
-    Add(List,Text(TEXT("NORD ↑     X vers le nord   ·   Y vers l’est   ·   Distances en mètres"),12,MutedInk),6);
-    Add(List,SAssignNew(MapWidget,SFlightMap).Plane(Plane.Get()),4);
-    Add(List,SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Ink).Padding(8)
-        [Live([this]{return MapWidget->Coordinates();},13,Gold)],6);
-    Add(List,SNew(SHorizontalBox)
-        +SHorizontalBox::Slot()[Button(TEXT("MapOut"),TEXT("Zoom −"),[this]{MapWidget->Zoom(1.5,MapWidget->GetCachedGeometry().GetLocalSize()*.5);})]
-        +SHorizontalBox::Slot()[Button(TEXT("MapIn"),TEXT("Zoom +"),[this]{MapWidget->Zoom(1./1.5,MapWidget->GetCachedGeometry().GetLocalSize()*.5);})]
-        +SHorizontalBox::Slot()[Button(TEXT("MapCentre"),TEXT("Ma position"),[this]{MapWidget->Recenter();})],5);
-    Add(List,Text(TEXT("Glisser pour déplacer la carte · Molette pour zoomer sous le pointeur"),11,MutedInk),8);
+    if(Page==EPage::Home) bMapFromFlight=false;
+    bMapSitesOpen=false;
+    Go(EPage::Challenges);
+}
+
+TSharedRef<SWidget> SFlightMenu::MapHeading(bool Editing)
+{
+    auto Notice=Live([this]{return Message.IsEmpty()?Plane->ExplorationNotice():Message;},12,Paper);
+    Notice->SetAutoWrapText(true);
+    return SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(Fill())
+        .BorderBackgroundColor(FLinearColor(.008f,.06f,.065f,.88f)).Padding(FMargin(14,9))
+        [SNew(SVerticalBox)
+         +SVerticalBox::Slot().AutoHeight()[Text(Editing?TEXT("CRÉER UN PARCOURS"):TEXT("CARTE DE LA VALLÉE"),17,Paper,TEXT("BoldItalic"))]
+         +SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)[Live([this]{
+             return MapWidget?TEXT("N ↑  ·  ")+MapWidget->Coordinates():FString();
+         },10,Gold)]
+         +SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)
+            [SNew(SBox).MaxDesiredWidth(420).Visibility_Lambda([this]{return Message.IsEmpty() && Plane->ExplorationNotice().IsEmpty()?EVisibility::Collapsed:EVisibility::HitTestInvisible;})
+             [Notice]]];
+}
+
+TSharedRef<SWidget> SFlightMenu::MapToolbar(bool Editing)
+{
+    auto Tool=[this](FName ToolTag,FName Icon,const TCHAR* Label,const TCHAR* Shortcut,const TCHAR* Help,TFunction<void()> Action)
+    {
+        auto B=SNew(SButton).Tag(ToolTag).ButtonStyle(&Style(false,true)).ContentPadding(FMargin(8,5))
+            .ToolTipText(T(Help)).OnClicked_Lambda([Action]{Action();return FReply::Handled();})
+            [SNew(SVerticalBox)
+             +SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[Text(Shortcut,9,Gold,TEXT("Bold"))]
+                +SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center)[SNew(SBox).WidthOverride(28).HeightOverride(28)[SNew(SPrintMark).Mark(Icon).Tint(Paper)]]]
+             +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,4,0,0)[Text(Label,12,Paper,TEXT("BoldItalic"))]];
+        if(!First) First=B;
+        return B;
+    };
+    auto Row=SNew(SHorizontalBox);
+    auto AddTool=[&](TSharedRef<SWidget> W){Row->AddSlot().FillWidth(1).Padding(1,0)[W];};
+    AddTool(Tool("MapOut","ZoomOut",TEXT("Zoom −"),TEXT("−"),TEXT("Éloigner la carte · molette vers le bas"),[this]{MapWidget->Zoom(1.5,MapWidget->GetCachedGeometry().GetLocalSize()*.5);}));
+    AddTool(Tool("MapIn","ZoomIn",TEXT("Zoom +"),TEXT("+"),TEXT("Rapprocher la carte · molette vers le haut"),[this]{MapWidget->Zoom(1./1.5,MapWidget->GetCachedGeometry().GetLocalSize()*.5);}));
+    AddTool(Tool("MapCentre","Position",TEXT("Ma position"),TEXT(""),TEXT("Recentrer sur le pilote ou le planeur"),[this]{MapWidget->Recenter();}));
+    AddTool(Tool("MapOverview","OpenMap",TEXT("Vue générale"),TEXT(""),TEXT("Voir l’ensemble de la vallée"),[this]{MapWidget->FocusOn(FVector2D::ZeroVector,11200.);}));
+    if(!Editing)
+    {
+        AddTool(Tool("MapSites","Compass",TEXT("Sites"),TEXT(""),TEXT("Afficher les sites de vol et les lieux à explorer"),[this]{bMapSitesOpen=!bMapSitesOpen;}));
+        AddTool(Tool("MapChallenges","OpenChallenges",TEXT("Défis / courses"),TEXT(""),TEXT("Créer ou choisir un parcours sur la carte"),[this]{OpenChallenges();}));
+    }
+    else
+        AddTool(Tool("ChallengeStop","Stop",TEXT("Arrêter le défi"),TEXT(""),TEXT("Arrêter la tentative active en conservant les parcours"),[this]{Plane->StopChallengeCourse();}));
+    AddTool(Tool("MapRefresh","Refresh",TEXT("Actualiser"),TEXT(""),TEXT("Recalculer la vue du décor actuel"),[this]{MapWidget->Refresh();}));
+    AddTool(Tool("Back","Back",Editing?TEXT("Retour carte"):bMapFromFlight?TEXT("Reprendre"):TEXT("Retour menu"),TEXT("Échap"),
+        Editing?TEXT("Fermer l’éditeur et revenir à la carte"):TEXT("Fermer la carte"),
+        [this,Editing]{if(Editing && CourseEditor) CourseEditor->RequestClose();else CloseMap();}));
+    return SNew(SBorder).Tag(TEXT("MapToolbar")).BorderImage(Fill()).BorderBackgroundColor(FLinearColor(.008f,.045f,.05f,.96f))
+        .Padding(FMargin(10,5,10,8))
+        [SNew(SVerticalBox)
+         +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,4)
+            [Text(TEXT("MOLETTE : ZOOM  ·  GLISSER : DÉPLACER LA CARTE"),9,Light)]
+         +SVerticalBox::Slot().AutoHeight()[Row]];
+}
+
+void SFlightMenu::BuildMapPage()
+{
+    const bool Editing=Page==EPage::Challenges;
+    MapWidget=SNew(SFlightMap).Plane(Plane.Get()).Tall(true);
+    if(bMapViewSaved) MapWidget->FocusOn(SavedMapCentre,SavedMapSpan);
+    const auto Tools=MapToolbar(Editing);
+    if(Editing)
+    {
+        CourseEditor=SNew(SChallengeCourseEditor).Library(&Plane->ChallengeLibrary()).Map(MapWidget)
+            .Fullscreen(true).BottomTools(Tools)
+            .OnStartCourse([this](const FChallengeCourse& Course){
+                const auto KeepMenu=SharedThis(this);
+                Plane->StartChallengeCourse(Course);
+                if(Plane->IsMenuOpen()) Message=Plane->ExplorationNotice();
+            })
+            .OnClose([this]{Go(EPage::Map);});
+        MapWidget->SetChallengeEditor(CourseEditor);
+        FullscreenBody->SetContent(SNew(SOverlay)
+            +SOverlay::Slot()[CourseEditor.ToSharedRef()]
+            +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(18,14)[MapHeading(true)]);
+        return;
+    }
+    TSharedRef<SVerticalBox> Sites=SNew(SVerticalBox);
+    Add(*Sites,Text(TEXT("SITES DE VOL"),14,Ink,TEXT("BoldItalic")),8);
+    auto Site=[this,&Sites](const TCHAR* Name,FVector2D Position)
+    { Add(*Sites,Button(Name,Name,[this,Position]{MapWidget->FocusOn(Position,650.);bMapSitesOpen=false;}),4); };
+    Site(TEXT("01 · Prairie du lac"),FVector2D(ASlopeWorld::PilotX,ASlopeWorld::PilotY)*.01);
+    Site(TEXT("02 · Chalet"),FVector2D(ASlopeWorld::ChaletX,ASlopeWorld::ChaletY)*.01);
+    Site(TEXT("03 · Piste des Alpages"),Airfield::Centre*.01);
+    Site(TEXT("04 · Belvédère du cirque"),CirqueSite::Pilot*.01);
+    Site(TEXT("05 · Sommet télécabine"),GondolaLaunch::Pilot*.01);
+    Add(*Sites,Line(Ink),9);
+    Add(*Sites,Text(TEXT("À EXPLORER"),11,MutedInk,TEXT("Bold")),6);
+    Site(TEXT("Ferme et champ de blé"),POISites::FarmCentre()*.01);
+    Site(TEXT("Parc éolien"),POISites::WindFarmCentre()*.01);
+    Add(*Sites,Button(TEXT("MapFarmVisit"),TEXT("Visiter la ferme"),[this]{Plane->ExplorePOI(true);}),4);
+    Add(*Sites,Button(TEXT("MapWindFarmVisit"),TEXT("Visiter le parc éolien"),[this]{Plane->ExplorePOI(false);}),4);
+    Add(*Sites,Line(Ink),9);
+    Add(*Sites,Text(TEXT("TÉLÉCABINE"),11,MutedInk,TEXT("Bold")),6);
+    Add(*Sites,Button(TEXT("MapGondolaDeparture"),TEXT("Visiter la gare de départ"),[this]{Plane->ExploreGondola(false);}),4);
+    Add(*Sites,Button(TEXT("MapGondolaArrival"),TEXT("Visiter la gare d’arrivée"),[this]{Plane->ExploreGondola(true);}),4);
+    Add(*Sites,Button(TEXT("MapGondolaLaunch"),TEXT("Voler au sommet"),[this]{
+        Plane->SwitchLaunchSite(5-Plane->LaunchSiteNumber());if(Plane->LaunchSiteNumber()==5) Plane->Fly();
+    },true),4);
+    Add(*Sites,Button(TEXT("MapSitesClose"),TEXT("Fermer les sites"),[this]{bMapSitesOpen=false;}));
+    FullscreenBody->SetContent(SNew(SOverlay)
+        +SOverlay::Slot()[MapWidget.ToSharedRef()]
+        +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(18,14)[MapHeading(false)]
+        +SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Fill).Padding(18,72,24,110)
+        [SNew(SBox).WidthOverride(270).Visibility_Lambda([this]{return bMapSitesOpen?EVisibility::Visible:EVisibility::Collapsed;})
+            [SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Paper).Padding(12)
+                .OnMouseButtonDown_Lambda([](const FGeometry&,const FPointerEvent&){return FReply::Handled();})
+                [SNew(SScrollBox)+SScrollBox::Slot()[Sites]]]]
+        +SOverlay::Slot().VAlign(VAlign_Bottom)[Tools]);
 }
 
 void SFlightMenu::Vario(SVerticalBox& List)
@@ -1171,7 +1311,7 @@ void SFlightMenu::Weather(SVerticalBox& List)
     auto RainHint=Text(TEXT("Pluie en modes Averses locales et Orage : les zones humides se déplacent avec le vent. La base des nuages est une altitude, pas une hauteur au-dessus du pilote."),11,MutedInk);
     RainHint->SetAutoWrapText(true);
     Add(List,RainHint,10);
-    Add(List,Text(TEXT("La pente porte du côté exposé au vent.\nLes thermiques dépendent du sol et de l’altitude."),11,MutedInk),10);
+    Add(List,Text(TEXT("La pente porte au vent ; le décor crée des abris et des sillages.\nLes thermiques évoluent et dérivent avec le vent."),11,MutedInk),10);
     Add(List,Live([this]{return Message;},11,Rust),6);
     Add(List,Button(TEXT("DefaultWeather"),TEXT("Rétablir la météo de référence"),[this]{
         DraftWeather=ValleyAir::FWeatherSettings{};Message=TEXT("Valeurs de référence prêtes à appliquer.");
@@ -1277,6 +1417,22 @@ FReply SFlightMenu::OnKeyUp(const FGeometry& Geometry,const FKeyEvent& Key)
 
 FReply SFlightMenu::OnKeyDown(const FGeometry& Geometry,const FKeyEvent& Key)
 {
+    if(IsMapPage() && MapWidget)
+    {
+        const auto Focus=FSlateApplication::Get().GetKeyboardFocusedWidget();
+        const FString Type=Focus?Focus->GetTypeAsString():FString();
+        if(!Type.Contains(TEXT("Editable")) && !Type.Contains(TEXT("SpinBox")))
+        {
+            const bool In=Key.GetKey()==EKeys::Add || Key.GetKey()==EKeys::Equals;
+            const bool Out=Key.GetKey()==EKeys::Subtract || Key.GetKey()==EKeys::Hyphen;
+            if(In || Out) {MapWidget->Zoom(In?1./1.5:1.5,MapWidget->GetCachedGeometry().GetLocalSize()*.5);return FReply::Handled();}
+        }
+    }
+    if(Page==EPage::Challenges && (Key.GetKey()==EKeys::Escape || Key.GetKey()==EKeys::F2) && !Key.IsRepeat())
+    {
+        if(CourseEditor) CourseEditor->RequestClose();
+        return FReply::Handled();
+    }
     if (Page==EPage::Map && !Key.IsRepeat() && (Key.GetKey()==EKeys::Escape || Key.GetKey()==EKeys::F2))
     {
         CloseMap();

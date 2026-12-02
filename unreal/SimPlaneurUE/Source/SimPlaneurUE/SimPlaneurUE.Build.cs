@@ -9,7 +9,7 @@ public class SimPlaneurUE : ModuleRules
         {
             "Core", "CoreUObject", "Engine", "InputCore", "PhysicsCore",
             "Json", "HTTP", "RenderCore",
-            "ProceduralMeshComponent", "Slate", "SlateCore"
+            "ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "Slate", "SlateCore"
         });
 
         if (Target.Platform == UnrealTargetPlatform.Win64)

@@ -15,6 +15,7 @@ public:
     static TSharedRef<FGameUpdater,ESPMode::ThreadSafe> Get();
     static bool Newer(const FString& Candidate,const FString& Installed);
     static bool SelectRelease(const FString& Json,const FString& Installed,FGameRelease& Out);
+    static FString NotesForVersion(const FString& Notes,const FString& Version);
     static FString FileSha256(const FString& Path);
     static bool CanInstall();
     void Check();

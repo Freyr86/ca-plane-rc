@@ -1,6 +1,7 @@
 #include "SlopeWorld.h"
 #include "Airfield.h"
 #include "CirqueSite.h"
+#include "GondolaLaunch.h"
 #include "SceneContact.h"
 #include "ValleyAir.h"
 #include "Components/StaticMeshComponent.h"
@@ -69,7 +70,7 @@ void ASlopeWorld::BuildLaunchSite()
     for (int I=0;I<3;++I)
         Plank(BenchPoint(-12,0,Seat+22+I*12),{4,185,10},Timber[(I+1)%3]);
 
-    auto AddWindsock=[&](float MastX,float MastY,bool AtCirque=false)
+    auto AddWindsock=[&](float MastX,float MastY,FName Tag=NAME_None)
     {
         // Anchor to the rendered terrain triangles, especially on the chalet's 25 m grid.
         const FTransform& TerrainToWorld=Terrain->GetComponentTransform();
@@ -92,10 +93,14 @@ void ASlopeWorld::BuildLaunchSite()
         auto* Pole=Part(Tube,{MastX,MastY,Ground+182},{6,6,376},Metal,TEXT("mast"));
         auto* Foot=Part(Tube,FVector(MastX,MastY,Ground)+Normal*4,{25,25,12},Metal,TEXT("mast"));
         Foot->SetRelativeRotation(FRotationMatrix::MakeFromZ(Normal).Rotator());
-        if(AtCirque) { Pole->ComponentTags.Add(TEXT("CirqueWindsockMast")); Foot->ComponentTags.Add(TEXT("CirqueWindsockMast")); }
+        if(!Tag.IsNone())
+        {
+            const FName MastTag(*(Tag.ToString()+TEXT("Mast")));
+            Pole->ComponentTags.Add(MastTag); Foot->ComponentTags.Add(MastTag);
+        }
 
         auto* Windsock=NewObject<UProceduralMeshComponent>(this);
-        if(AtCirque) Windsock->ComponentTags.Add(TEXT("CirqueWindsock"));
+        if(!Tag.IsNone()) Windsock->ComponentTags.Add(Tag);
         Windsock->SetupAttachment(GetRootComponent());
         Windsock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Windsock->SetCanEverAffectNavigation(false);
@@ -156,7 +161,9 @@ void ASlopeWorld::BuildLaunchSite()
     HutPart(-107,175,4,{47,120,9},Frame);
     AddWindsock(Airfield::Sock.X,Airfield::Sock.Y);
     BuildCirqueFurniture();
-    AddWindsock(CirqueSite::Sock.X,CirqueSite::Sock.Y,true);
+    AddWindsock(CirqueSite::Sock.X,CirqueSite::Sock.Y,TEXT("CirqueWindsock"));
+    BuildGondolaLaunch();
+    AddWindsock(GondolaLaunch::Sock.X,GondolaLaunch::Sock.Y,TEXT("GondolaLaunchWindsock"));
     UpdateWindsock(0,0);
 }
 

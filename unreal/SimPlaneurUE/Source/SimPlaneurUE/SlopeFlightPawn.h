@@ -11,6 +11,8 @@
 #include "F3F.h"
 #include "FirstFlightTutorial.h"
 #include "ValleyAir.h"
+#include "PilotLocomotion.h"
+#include "ChallengeCourse.h"
 #include "SlopeFlightPawn.generated.h"
 
 class USceneComponent;
@@ -22,6 +24,7 @@ class SFlightMenu;
 class ULineBatchComponent;
 class UTexture2D;
 class UAudioComponent;
+class USoundWaveProcedural;
 
 UCLASS()
 class SIMPLANEURUE_API ASlopeFlightPawn : public APawn
@@ -104,6 +107,11 @@ public:
     int32 LaunchSiteNumber() const { return SelectedSite; }
     void SwitchLaunchSite(int32 Step);
     void ExploreScene();
+    void ExploreGondola(bool Arrival);
+    void ExplorePOI(bool Farm);
+    void InitializePilotLocomotion();
+    int32 WalkingCameraMotion() const { return WalkingCameraMotionLevel; }
+    void SetWalkingCameraMotion(int32 Level);
     void Fly();
     void OpenMenu();
     void ShowMenuPresentation(bool Hangar,bool Poster);
@@ -128,8 +136,26 @@ bool TrailsVisible() const { return bShowWindTrails; }
     const FF3FRun& F3FStatus() const { return F3FRun; }
     bool F3FEnabled() const { return bF3FEnabled; }
     FString F3FPrompt() const;
+    FChallengeLibrary& ChallengeLibrary() { return Courses; }
+    const FChallengeCourse& ActiveChallengeCourse() const { return ChallengeRun.Course; }
+    const FChallengeRun& ChallengeStatus() const { return ChallengeRun; }
+    bool ChallengeEnabled() const { return bChallengeEnabled; }
+    void StartChallengeCourse(const FChallengeCourse& Course);
+    void StopChallengeCourse();
     void ShowTrails(bool Visible) { bShowWindTrails=Visible; }
 private:
+    FChallengeLibrary Courses;
+    FChallengeRun ChallengeRun;
+    bool bChallengeEnabled=false;
+    UPROPERTY() TObjectPtr<ULineBatchComponent> ChallengeLines;
+    UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> ChallengeVolumes;
+    int32 ChallengeVisualColour=INDEX_NONE;
+    double ChallengeVisualActiveOpacity=-1.,ChallengeVisualOtherOpacity=-1.;
+    void InitializeChallenges();
+    void ChallengePhysics(const FTransform& Before,const FTransform& After,double Dt);
+    void UpdateChallengeVisuals();
+    bool bExplorationProof=false;
+    void TestExploration(float Elapsed);
     FFirstFlightTutorial Tutorial;
     ValleyAir::FWeatherSettings TutorialPreviousWeather, TutorialWeather;
     FGliderDynamics TutorialPreviousFlight;
@@ -213,11 +239,15 @@ private:
     bool bPilotProof = false;
     void TestPilotMovement(float Elapsed);
     bool bCirqueProof = false;
+    bool bGondolaProof = false;
+    bool bPOIProof = false;
+    void TestPOIs(float Elapsed);
     bool bWeatherProof = false;
     int32 WeatherProofLightning=0;
     int32 WeatherProofCapturedLightning=0;
     void TestWeather(float Elapsed);
     void TestCirque(float Elapsed);
+    void TestGondola(float Elapsed);
     void TestBungee(float Elapsed);
     void TestWinch(float Elapsed);
     UPROPERTY()
@@ -323,6 +353,13 @@ private:
     float WalkPitch = -3.f;
     void MoveWalking(float DeltaSeconds);
     void MovePilot(const FVector& Direction,float DeltaSeconds,bool Sprint);
+    bool MovePilotDistance(const FVector& Movement);
+    void ResetPilotLocomotion();
+    void PlayPilotFootstep(bool Sprint);
+    FPilotLocomotion PilotLocomotion;
+    int32 WalkingCameraMotionLevel=1, PilotFootstepCount=0;
+    UPROPERTY(Transient) TObjectPtr<UAudioComponent> FootstepAudio=nullptr;
+    UPROPERTY(Transient) TObjectPtr<USoundWaveProcedural> FootstepWave=nullptr;
     bool FindPilotGround(const FVector& Position, FHitResult& Hit,bool IncludeWater=false) const;
     void KeepNoclipAboveGround();
     FString SiteNotice;

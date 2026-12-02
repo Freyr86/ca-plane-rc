@@ -2,9 +2,31 @@
 
 Prototype Windows de vol de pente sous Unreal Engine 5.8, avec moteur de vol C++ natif à 120 Hz. Le simulateur fonctionne sans service JSBSim externe.
 
-**Bêta v0.5.10 : hotfix de compatibilité graphique.** [Télécharger l’installeur Windows](https://github.com/Freyr86/ca-plane-rc/releases/tag/v0.5.10).
+**Bêta v0.5.11 : exploration, parcours et aérologie.** [Télécharger l’installeur Windows](https://github.com/Freyr86/ca-plane-rc/releases/tag/v0.5.11).
 
-Le mode DirectX 11 réduit limite désormais le rendu à 30 images/s, active la synchronisation verticale et conserve les préférences graphiques. Le lancement explicite en DirectX 11 bénéficie aussi de ces protections. La recherche de mises à jour reconnaît les futurs correctifs suffixés `-b`, `-c`, etc. [Détails et limites](docs/RELEASE_v0.5.10.md). Les nouveautés de développement sont prévues pour la 0.5.11.
+La mise à jour est accessible depuis les réglages du simulateur. Le contrôle de compatibilité au démarrage et le mode DirectX 11 réduit de la 0.5.10 sont conservés. [Notes de version](docs/RELEASE_v0.5.11.md) · [Captures et préparation du post communautaire](docs/communaute/v0.5.11/README.md).
+
+## Nouveautés de la 0.5.11 — exploration, parcours et aérologie
+
+Deux lieux s’ajoutent à l’exploration : une **ferme américaine**, avec champ de blé de 220 × 150 m, grange rouge et pompe éolienne métallique ; puis un **parc de trois éoliennes**, espacées de plus de 300 m, avec piste de maintenance et balises rouges nocturnes. Le blé possède une source thermique soumise au soleil et aux cycles de convection. Les lieux sont repérés sur la carte et accessibles par **Carte → Sites → Visiter**. [Emplacements, détails et captures](docs/POI_FERME_ET_EOLIENNES.md).
+
+À proximité, le champ affiche des touffes d’épis texturés, aux hauteurs variées et animées par le vent. Les bandes simplifiées restent réservées à la vue lointaine, avec une transition progressive entre 140 et 200 m de la caméra.
+
+Le menu de mise à jour conserve uniquement les notes de la version sélectionnée, même lorsque le texte publié contient l’historique des anciennes versions.
+
+La vallée reçoit une faune peu nombreuse et quelques touches de flore : rencontres occasionnelles avec des chevreuils, chamois, canards et oiseaux, bouquets fleuris, jeunes pins et roselière. Les animaux changent d’emplacement dans leurs habitats, sans repères fixes sur la carte. La marche devient progressive, à **3,6 m/s**, et la course atteint **7,8 m/s** : vitesses augmentées de **20 %**. Le léger balancement latéral est plus perceptible et reste réglable dans **Réglages → Caméra à pied** ; le suivi en vol conserve une vue stable.
+
+La **Carte** couleur représente désormais le décor actuel en vue du dessus, en plein écran, avec zoom, déplacement et une barre de commandes en bas. **Défis / courses** utilise la même carte et un panneau flottant à droite pour créer des parcours à zones cylindriques, les enregistrer et les voler dans l’ordre avec un chronomètre et un record personnel. **Échap** ou **Retour carte** ramène de l’éditeur à la carte, avec protection des modifications non enregistrées. [Mode d’emploi](docs/EXPLORATION_ET_PARCOURS.md).
+
+Les zones de passage acceptent un rayon dès **5 m**. Chaque course conserve ses options d’affichage : repères visibles ou masqués en vol, cylindres transparents facultatifs, choix parmi huit couleurs et opacités séparées pour la zone à franchir et les autres zones à venir.
+
+Les **thermiques** naissent, grossissent, se détachent, dérivent puis se dissipent. Leur cœur est irrégulier, entouré d’air descendant ; l’exposition du sol, les bois, le soleil et la hauteur des nuages modulent leur activité. Le vent tient aussi compte de l’abri des arbres et des bâtiments réellement présents, de leurs sillages et des recirculations sous le vent des crêtes. Ces effets alimentent la physique commune à tous les planeurs et le même champ d’air que les instruments et les filets de visualisation. [Modèle et limites](docs/AEROLOGIE.md).
+
+Une télécabine relie **X 212, Y −2797** à **X 190, Y −3238**, sur environ 442 m horizontalement et 223 m de dénivelé. Les deux gares disposent de quais accessibles, d’un accueil, de bancs et de garde-corps. Six pylônes portent les câbles et une cabine fixe. Le relief est aménagé autour des gares et la végétation dégagée sous la ligne.
+
+Dans **Carte**, les boutons **Gare de départ** et **Gare d’arrivée** ouvrent une vue libre de chaque gare. **F12** permet ensuite de rejoindre le sol. Cette première installation reste statique. [Détails et captures](docs/TELECABINE.md).
+
+La gare haute dispose aussi d’un poste de vol : **05 · Sommet de la télécabine**, accessible dans **SITE DE VOL** ou par **Carte → Voler au sommet**. Une aire en herbe et un chemin la relient à la gare ; le départ fait face à la pente, sur le côté des câbles. Une manche à air indique le vent local.
 
 ## Nouveautés de la 0.5.9 — compatibilité, signalements et tutoriel APUS
 

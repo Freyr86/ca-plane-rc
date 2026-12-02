@@ -37,6 +37,19 @@ bool FUpdateSelectionTest::RunTest(const FString&)
     FGameUpdater::SelectRelease(Json.Replace(TEXT("sha256:"),TEXT("sha1:")),TEXT("0.5.7"),R);
     TestTrue(TEXT("Require checksum"),R.Version.IsEmpty());
     TestFalse(TEXT("Malformed server data is an error"),FGameUpdater::SelectRelease(TEXT("{}"),TEXT("0.5.7"),R));
+    const FString History=TEXT("# Version 0.5.11\nNouvelle version.\n## Corrections\nCorrection courante.\n# Version 0.5.10\nAncienne version.");
+    const FString CurrentNotes=FGameUpdater::NotesForVersion(History,TEXT("v0.5.11"));
+    TestTrue(TEXT("Update notes retain the latest release and its feature headings"),CurrentNotes.Contains(TEXT("Correction courante.")));
+    TestFalse(TEXT("Historical releases are excluded from update notes"),CurrentNotes.Contains(TEXT("0.5.10")));
+    const FString Migration=TEXT("# v0.5.11\nNouveautés\n### Installation depuis 0.5.10\nInstructions\n## Corrections\nCorrectif actuel\n# v0.5.10\nAncien");
+    const FString MigrationNotes=FGameUpdater::NotesForVersion(Migration,TEXT("0.5.11"));
+    TestTrue(TEXT("Migration instructions mentioning a prior version are retained inside the current release"),MigrationNotes.Contains(TEXT("Instructions")) && MigrationNotes.Contains(TEXT("Correctif actuel")));
+    TestFalse(TEXT("The previous top-level release is still omitted"),MigrationNotes.Contains(TEXT("Ancien")));
+    TestEqual(TEXT("Plain release notes are preserved"),FGameUpdater::NotesForVersion(TEXT("Correctifs et nouveaux POI."),TEXT("0.5.11")),FString(TEXT("Correctifs et nouveaux POI.")));
+    TestEqual(TEXT("Version heading inside a code block is not historical metadata"),
+        FGameUpdater::NotesForVersion(TEXT("Exemple\n```\n# Version 0.5.9\n```"),TEXT("0.5.11")),FString(TEXT("Exemple\n```\n# Version 0.5.9\n```")));
+    const FString OldFirst=TEXT("## v0.5.9\nAncien\n## v0.5.11\nActuel\n### Réglages\nÀ conserver");
+    TestFalse(TEXT("Old-first changelogs still show only the selected version"),FGameUpdater::NotesForVersion(OldFirst,TEXT("0.5.11")).Contains(TEXT("Ancien")));
     const FString File=FPaths::CreateTempFilename(*FPaths::ProjectSavedDir(),TEXT("update-hash-"),TEXT(".tmp"));
     FFileHelper::SaveStringToFile(TEXT("abc"),*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     TestEqual(TEXT("Streamed SHA256 known vector"),FGameUpdater::FileSha256(File),FString(TEXT("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")));

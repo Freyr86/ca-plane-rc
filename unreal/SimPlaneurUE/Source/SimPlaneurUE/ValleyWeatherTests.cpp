@@ -1,4 +1,5 @@
 #include "ValleyAir.h"
+#include "ValleyThermals.h"
 #include "GliderDynamics.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -267,17 +268,21 @@ bool FWeatherLiftEnvelopeTest::RunTest(const FString&)
 
     ValleyAir::FWeatherSettings Convection;
     Convection.WindSpeedMps=0.; Convection.Turbulence=0.;
-    // Sample one 30 m-radius turn at 7.5 m/s around the source in windless
-    // convection. Keep a fixed altitude, so terrain relief cannot fake lift.
+    // Sample one 30 m-radius turn at 7.5 m/s during a mature emission. A fixed
+    // old launch-site coordinate is no longer a permanent thermal. Keep the
+    // centre and altitude fixed throughout the turn; no following the core to
+    // manufacture a favourable result.
     constexpr int32 Bearings=72;
     constexpr double Radius=30., OrbitSpeed=7.5;
-    const FVector Centre=Above(65.,10.,60.);
+    const auto Emission=ValleyAir::DescribeThermalEvent({0,0},0,0.,Convection);
+    const double OrbitStart=Emission.BirthSeconds+65.;
+    const FVector Centre=ValleyAir::DescribeThermalEvent({0,0},0,OrbitStart,Convection).CentreNED;
     double OrbitSum=0., OrbitMin=TNumericLimits<double>::Max();
     for (int32 I=0;I<Bearings;++I)
     {
         const double Angle=2.*UE_PI*I/Bearings;
         const FVector Point=Centre+Radius*FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.);
-        const double Time=30.+Angle*Radius/OrbitSpeed;
+        const double Time=OrbitStart+Angle*Radius/OrbitSpeed;
         const double Lift=ValleyAir::Sample(Point,Time,Convection).ThermalLiftMps;
         OrbitSum+=Lift;
         OrbitMin=FMath::Min(OrbitMin,Lift);
@@ -295,7 +300,7 @@ bool FWeatherLiftEnvelopeTest::RunTest(const FString&)
             Lowest=FMath::Min(Lowest,Air.ThermalLiftMps);
         }
     UE_LOG(LogTemp,Display,TEXT("WEATHER_THERMALS away_from_initial_site peak=%.3f sink=%.3f m/s"),PeakAway,Lowest);
-    TestTrue(TEXT("Convection exists away from the original three launch-site thermals"),PeakAway>.8);
+    TestTrue(TEXT("Convection exists away from the original launch site"),PeakAway>.8);
     TestTrue(TEXT("Convective cores have compensating sinking air"),Lowest<-.03);
     return !HasAnyErrors();
 }

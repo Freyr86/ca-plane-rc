@@ -90,7 +90,7 @@ bool SceneContact::SweepTopy(UWorld* World,const AActor* Plane,const FTransform&
             Rest.AddToTranslation(First.Normal*Skin);
             const UPrimitiveComponent* Surface=First.GetComponent();
             Kind=TEXT("ground");
-            for (FName Name : {FName(TEXT("tree")),FName(TEXT("rock")),FName(TEXT("water")),FName(TEXT("bench")),FName(TEXT("mast"))})
+            for (FName Name : {FName(TEXT("tree")),FName(TEXT("rock")),FName(TEXT("water")),FName(TEXT("bench")),FName(TEXT("mast")),FName(TEXT("gondola")),FName(TEXT("wildlife")),FName(TEXT("farm")),FName(TEXT("wind_turbine"))})
                 if (Surface && Surface->ComponentHasTag(Name)) Kind=Name;
             return true;
         }

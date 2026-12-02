@@ -2,13 +2,13 @@
   #error GameDir must point to the packaged Windows directory
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.5.10"
+  #define AppVersion "0.5.11"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\work\release"
 #endif
 #ifndef AppVersionNumber
-  #define AppVersionNumber "0.5.10.0"
+  #define AppVersionNumber "0.5.11.0"
 #endif
 
 [Setup]

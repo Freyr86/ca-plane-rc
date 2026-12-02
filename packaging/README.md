@@ -20,6 +20,12 @@ L’installation se fait par utilisateur, dans `%LOCALAPPDATA%\Programs\CaPlaneR
 
 ## Vérification avant publication
 
+Choisir les contrôles selon le changement. Pendant une petite correction, exécuter les tests du module concerné et le parcours visuel touché. Conserver la suite automatisée complète avant publication lorsqu’elle reste rapide : sur la 0.5.10, son exécution a pris environ 3 secondes hors démarrage de l’éditeur. Étendre les essais visuels pour les changements transversaux, la physique commune, le démarrage ou l’installateur.
+
+Valider d’abord le jeu autonome, puis fabriquer l’installateur une fois le candidat stabilisé. Privilégier la compilation incrémentale et réutiliser les ressources cuites lorsqu’elles n’ont pas changé. Réserver l’installation et la désinstallation complètes au candidat final, avec comparaison des empreintes des fichiers. Un gel signalé après plusieurs minutes conserve un essai prolongé correspondant à ce délai ; les tests existants restent disponibles.
+
+Les commandes ci-dessous sont les scénarios de référence à sélectionner selon ce périmètre.
+
 Installer dans un dossier de test, puis exécuter le jeu installé avec `-SimSmoke -MenuProof -RenderOffscreen -unattended -NoSplash` et un fichier `-GameUserSettingsINI=` isolé. Vérifier la dernière ligne `MENU_PROOF step=69 pass=1` et inspecter les captures, notamment `club-meteo.png`. Tester ensuite la désinstallation du dossier de test.
 
 Pour le tutoriel APUS, utiliser `-SimSmoke -BungeeTutorialProof` et attendre `BUNGEE_TUTORIAL_PROOF complete success=1`. Le lanceur surveille directement le binaire `SimPlaneurUE/Binaries/Win64/SimPlaneurUE.exe` ; le bootstrap à la racine peut terminer avec succès même lorsque le moteur échoue. Le script `build-launcher.ps1 -Test` vérifie ce cas avec des processus de test.

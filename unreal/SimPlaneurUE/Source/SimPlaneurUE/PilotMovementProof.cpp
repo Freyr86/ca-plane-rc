@@ -28,7 +28,7 @@ void ASlopeFlightPawn::TestPilotMovement(float Elapsed)
         const FVector Start=PilotPosition();
         Move(false);
         const double Walk=FVector::Dist2D(Start,PilotPosition());
-        OK &= FMath::IsNearlyEqual(Walk,550.,1.);
+        OK &= FMath::IsNearlyEqual(Walk,360.,1.);
         bHeldForLaunch=false;
         Flight.LaunchFrom(FTransform(FRotator(0,135,0),PilotPosition()+Direction*5000+FVector(0,0,4000)),Direction*10.);
         SetActorTransform(Flight.WorldPose());
@@ -37,11 +37,11 @@ void ASlopeFlightPawn::TestPilotMovement(float Elapsed)
         const FVector From=PilotPosition(); Move(false);
         CalcCamera(0,After);
         OK &= CanWalkInFlight() && !IsWalking();
-        OK &= FMath::IsNearlyEqual(FVector::Dist2D(From,PilotPosition()),Walk*.8,1.);
+        OK &= FMath::IsNearlyEqual(FVector::Dist2D(From,PilotPosition()),240.,1.);
         OK &= Flight.WorldPose().Equals(PlanePose,.001) && !Flight.IsStopped();
-        OK &= FVector::Dist2D(Before.Location,After.Location)>430.;
+        OK &= FVector::Dist2D(Before.Location,After.Location)>230.;
         MenuProofLocation=PilotPosition(); Move(true);
-        OK &= FMath::IsNearlyEqual(FVector::Dist2D(MenuProofLocation,PilotPosition()),440.,1.);
+        OK &= FMath::IsNearlyEqual(FVector::Dist2D(MenuProofLocation,PilotPosition()),240.,1.);
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots/instruments-70-flight.png"),true,false,false);
         break;
     }
@@ -92,7 +92,7 @@ void ASlopeFlightPawn::TestPilotMovement(float Elapsed)
                     UE_LOG(LogTemp,Display,TEXT("STAIR_PROFILE offset=%.1f drop=%.1f"),Offset,LastZ-Ground.ImpactPoint.Z);
                 LastZ=Ground.ImpactPoint.Z;
             }
-        for(int I=0;I<75;++I) MovePilot(FVector::ForwardVector,.02f,false);
+        for(int I=0;I<115;++I) MovePilot(FVector::ForwardVector,.02f,false);
         OK &= PilotPosition().X>MenuProofLocation.X+780.;
         UE_LOG(LogTemp,Display,TEXT("STAIR_DOWN travel=%.1f offset=%.1f"),PilotPosition().X-MenuProofLocation.X,PilotPosition().X-X);
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots/chalet-stairs-down.png"),true,false,false);
@@ -100,7 +100,7 @@ void ASlopeFlightPawn::TestPilotMovement(float Elapsed)
     }
     case 4:
     {
-        for(int I=0;I<75;++I) MovePilot(-FVector::ForwardVector,.02f,false);
+        for(int I=0;I<115;++I) MovePilot(-FVector::ForwardVector,.02f,false);
         OK=FVector::Dist2D(PilotPosition(),MenuProofLocation)<35.;
         LaunchHeading=180; WalkPitch=-25;
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots/chalet-stairs-up.png"),true,false,false);
@@ -124,7 +124,7 @@ void ASlopeFlightPawn::TestPilotMovement(float Elapsed)
         auto Across=[&]
         {
             PilotSite=Start; PilotOffset=FVector2D::ZeroVector;
-            for(int I=0;I<20;++I) MovePilot(FVector::ForwardVector,.05f,false);
+            for(int I=0;I<34;++I) MovePilot(FVector::ForwardVector,.05f,false);
             return PilotPosition().X-Start.X;
         };
         auto* Step=Box({200,0,24},{200,200,48},TEXT("rock"));
@@ -146,10 +146,10 @@ void ASlopeFlightPawn::TestPilotMovement(float Elapsed)
     {
         // Both directions at sprint speed use the same bounded collision steps.
         PilotSite=MenuProofLocation; PilotOffset=FVector2D::ZeroVector;
-        for(int I=0;I<10;++I) MovePilot(FVector::ForwardVector,.05f,true);
+        for(int I=0;I<22;++I) MovePilot(FVector::ForwardVector,.05f,true);
         const double Down=PilotPosition().X-MenuProofLocation.X;
         OK=Down>800.;
-        for(int I=0;I<10;++I) MovePilot(-FVector::ForwardVector,.05f,true);
+        for(int I=0;I<22;++I) MovePilot(-FVector::ForwardVector,.05f,true);
         OK &= FVector::Dist2D(PilotPosition(),MenuProofLocation)<35.;
         UE_LOG(LogTemp,Display,TEXT("STAIR_SPRINT down=%.1f return_error=%.1f"),Down,FVector::Dist2D(PilotPosition(),MenuProofLocation));
         break;

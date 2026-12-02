@@ -7,6 +7,7 @@
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Internationalization/Regex.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Async/Async.h"
@@ -64,6 +65,47 @@ bool FGameUpdater::Newer(const FString& Candidate,const FString& Installed)
     return A.X!=B.X?A.X>B.X:A.Y!=B.Y?A.Y>B.Y:A.Z!=B.Z?A.Z>B.Z:RevisionA>RevisionB;
 }
 
+FString FGameUpdater::NotesForVersion(const FString& Notes,const FString& Version)
+{
+    // Some release bodies contain the entire historical changelog. Keep only
+    // the selected release's section; ordinary feature headings stay intact.
+    TArray<FString> Lines;Notes.ParseIntoArrayLines(Lines,false);
+    struct FHeading {int32 Line,Level;FString Version;};
+    TArray<FHeading> Headings;
+    const FRegexPattern Pattern(TEXT("(?:^|[^0-9A-Za-z])v?([0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-z])?)(?![0-9A-Za-z.-])"));
+    bool Code=false;
+    for(int32 I=0;I<Lines.Num();++I)
+    {
+        const FString T=Lines[I].TrimStartAndEnd();
+        if(T.StartsWith(TEXT("```")) || T.StartsWith(TEXT("~~~"))) {Code=!Code;continue;}
+        if(Code || (!T.StartsWith(TEXT("#")) && !T.StartsWith(TEXT("**Version")) && !T.StartsWith(TEXT("Version ")))) continue;
+        int32 Level=0;while(Level<T.Len() && T[Level]=='#') ++Level;
+        FRegexMatcher Match(Pattern,T);
+        if(Match.FindNext()) Headings.Add({I,Level,Match.GetCaptureGroup(1)});
+    }
+    FString Wanted=Version;Wanted.RemoveFromStart(TEXT("v"));
+    int32 Start=0,End=Lines.Num();
+    const int32 Current=Headings.IndexOfByPredicate([&](const FHeading& H){return H.Version==Wanted;});
+    if(Current!=INDEX_NONE)
+    {
+        Start=Headings[Current].Line;
+        for(int32 I=Current+1;I<Headings.Num();++I)
+            if(Headings[I].Level<=Headings[Current].Level && Headings[I].Version!=Wanted)
+            {End=Headings[I].Line;break;}
+    }
+    else for(const auto& H:Headings)
+    {
+        FString Title=Lines[H.Line].TrimStartAndEnd().Mid(H.Level).TrimStartAndEnd();
+        const bool ReleaseTitle=Title.StartsWith(H.Version) || Title.StartsWith(TEXT("v")+H.Version)
+            || Title.StartsWith(TEXT("Version ")) || Title.StartsWith(TEXT("**Version "))
+            || Title.StartsWith(TEXT("Nouveautés de "));
+        if(ReleaseTitle && Newer(Wanted,H.Version)) {End=H.Line;break;}
+    }
+    FString Result;
+    for(int32 I=Start;I<End;++I) {if(!Result.IsEmpty()) Result+=TEXT("\n");Result+=Lines[I];}
+    return Result.TrimStartAndEnd().Left(16000);
+}
+
 bool FGameUpdater::SelectRelease(const FString& Json,const FString& Installed,FGameRelease& Out)
 {
     TArray<TSharedPtr<FJsonValue>> Releases;
@@ -88,7 +130,7 @@ bool FGameUpdater::SelectRelease(const FString& Json,const FString& Installed,FG
                 || !(*A)->TryGetStringField(TEXT("state"),UploadState) || UploadState!=TEXT("uploaded")
                 || !(*A)->TryGetNumberField(TEXT("size"),Size) || Size<=0 || Size>2147483647.
                 || !(*A)->TryGetStringField(TEXT("digest"),Digest) || !Digest.RemoveFromStart(TEXT("sha256:")) || !ValidHash(Digest)) continue;
-            Out={Tag.Mid(1),Notes.Left(16000),Url,Digest.ToLower(),int64(Size)};
+            Out={Tag.Mid(1),NotesForVersion(Notes,Tag),Url,Digest.ToLower(),int64(Size)};
         }
     }
     return true;

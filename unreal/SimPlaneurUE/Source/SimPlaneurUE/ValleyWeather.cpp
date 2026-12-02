@@ -1,66 +1,11 @@
 #include "ValleyAir.h"
-#include "ValleyLandscape.h"
+#include "ValleyThermals.h"
+#include "ValleyLocalFlow.h"
 #include "Misc/ConfigCacheIni.h"
 
 namespace
 {
     ValleyAir::FWeatherSettings CurrentWeather;
-    constexpr double Cell=450.;
-    constexpr int32 HalfGrid=16, GridWidth=2*HalfGrid+1;
-    struct FThermal
-    {
-        FVector2D Source;
-        double Ground, Radius, Strength, Phase;
-        FThermal(double North,double East,double CoreRadius,double PeakLift,double PulsePhase)
-            : Source(North,East),Ground(ValleyAir::SurfaceAltitude(North,East)),
-              Radius(CoreRadius),Strength(PeakLift),Phase(PulsePhase)
-        {
-            if (Ground<=Valley::WaterLevel*.01+2.) Strength=0.;
-            else Strength*=1.-.35*Valley::Woodland(North*100.,East*100.);
-        }
-    };
-
-    const TArray<FThermal>& ThermalGrid()
-    {
-        // World-fixed solar sources, not spawned around the camera or plane.
-        // Cache the terrain outside the 120 Hz sampling path.
-        static const TArray<FThermal> Grid=[]
-        {
-            TArray<FThermal> Result;
-            Result.Reserve(GridWidth*GridWidth);
-            for (int32 X=-HalfGrid;X<=HalfGrid;++X)
-                for (int32 Y=-HalfGrid;Y<=HalfGrid;++Y)
-                {
-                    FRandomStream R(HashCombineFast(GetTypeHash(FIntPoint(X,Y)),36004522u));
-                    const double N=(X+R.FRandRange(.2f,.8f))*Cell;
-                    const double E=(Y+R.FRandRange(.2f,.8f))*Cell;
-                    Result.Emplace(N,E,R.FRandRange(30.f,42.f),R.FRandRange(2.5f,3.6f),R.FRandRange(0.f,2*PI));
-                }
-            return Result;
-        }();
-        return Grid;
-    }
-
-    double ThermalLift(const FThermal& Source,const FVector2D& XY,double Altitude,
-                       double Time,const FVector2D& FlowTo,const ValleyAir::FWeatherSettings& Weather)
-    {
-        const double Height=Altitude-Source.Ground;
-        if (Source.Strength<=0. || Height<=0. || Height>=650.) return 0.;
-        // Bent-plume approximation: downwind displacement follows wind/ascent
-        // speed, then saturates as entrainment mixes the upper plume.
-        const double Travel=Weather.WindSpeedMps*Height/FMath::Max(2.,Source.Strength*1.4);
-        const FVector2D Centre=Source.Source+FlowTo*(240.*(1.-FMath::Exp(-Travel/240.)));
-        const double Radius=Source.Radius+.085*Height;
-        const double R2=(XY-Centre).SizeSquared()/FMath::Square(Radius);
-        if (R2>=36.) return 0.;
-        // Broad useful core, weak compensation over nine times its area.
-        // The untruncated radial profile has zero net vertical mass flux.
-        const double Profile=(FMath::Exp(-R2)-FMath::Exp(-R2/9.)/9.)/(8./9.);
-        const double Edge=1.-FMath::SmoothStep(25.,36.,R2);
-        const double Cycle=.65+.35*FMath::Sin(Time*.021+Source.Phase);
-        const double Depth=FMath::SmoothStep(0.,18.,Height)*(1.-FMath::SmoothStep(450.,650.,Height));
-        return Weather.ThermalStrength*Source.Strength*Cycle*Depth*Profile*Edge;
-    }
 }
 
 FVector ValleyAir::SunDirection(int32 SolarMinutes)
@@ -192,33 +137,27 @@ ValleyAir::FAirSample ValleyAir::Sample(const FVector& Position,double Seconds,c
     const double Bearing=FMath::DegreesToRadians(Weather.WindFromDegrees);
     const FVector2D FlowTo(-FMath::Cos(Bearing),-FMath::Sin(Bearing));
     Result.VelocityNED=TerrainFlow(XY,AGL,FlowTo*(Weather.WindSpeedMps*Shear));
+    const auto Local=SampleLocalFlow(Position,Seconds,Weather,Result.VelocityNED);
+    Result.VelocityNED+=Local.MeanDeltaNED;
+    // Ridge diagnostics include mean terrain separation and shelter. Gusts
+    // stay separate, so the displayed components still sum to the sampled air.
     Result.RidgeLiftMps=-Result.VelocityNED.Z;
-    if (Weather.ThermalStrength>0.)
-    {
-        static const FThermal LocalSources[]={{65,10,35,3.1,.8},{145,90,42,3.4,1.8},{-48,84,36,2.9,3.7}};
-        for (const auto& Source : LocalSources)
-            Result.ThermalLiftMps+=ThermalLift(Source,XY,Altitude,Seconds,FlowTo,Weather);
-        const int32 CentreX=FMath::FloorToInt(XY.X/Cell), CentreY=FMath::FloorToInt(XY.Y/Cell);
-        const auto& Grid=ThermalGrid();
-        // Max plume shift 240 m + max radial support 584 m < two cells (900 m).
-        for (int32 X=FMath::Max(-HalfGrid,CentreX-2);X<=FMath::Min(HalfGrid,CentreX+2);++X)
-            for (int32 Y=FMath::Max(-HalfGrid,CentreY-2);Y<=FMath::Min(HalfGrid,CentreY+2);++Y)
-            {
-                const auto& Source=Grid[(X+HalfGrid)*GridWidth+Y+HalfGrid];
-                Result.ThermalLiftMps+=ThermalLift(Source,XY,Altitude,Seconds,FlowTo,Weather);
-            }
-        Result.ThermalLiftMps*=SolarHeating(Weather)*FMath::SmoothStep(0.,7.,AGL);
-        Result.VelocityNED.Z-=Result.ThermalLiftMps;
-    }
-    // Smooth advected eddies, shared by the wings, instruments and air trails.
-    // Low-level and lee turbulence is stronger; no random per-frame impulses.
+    const auto Thermal=SampleThermals(Position,Seconds,Weather);
+    Result.ThermalLiftMps=Thermal.LiftMps;
+    Result.VelocityNED.Z-=Result.ThermalLiftMps;
+    // Irregular, advected background eddies at two scales. The same field is
+    // sampled by both wings, instruments and trails, including historical times.
+    // Local mechanical and convective gusts are added by their own models.
     const FVector2D Advected=XY-FlowTo*(Weather.WindSpeedMps*Seconds);
-    const double E1=FMath::Sin(Advected.X*.023+Advected.Y*.017+Seconds*.11+AGL*.013);
-    const double E2=FMath::Sin(Advected.X*.057-Advected.Y*.033-Seconds*.17+AGL*.031);
-    const double E3=FMath::Sin(Advected.Y*.041-Seconds*.09+AGL*.047);
-    const double Lee=FMath::Clamp(-Result.RidgeLiftMps/FMath::Max(.5,Weather.WindSpeedMps),0.,1.);
-    const double Amplitude=Weather.Turbulence*Weather.WindSpeedMps*(.18+.35*FMath::Exp(-AGL/65.)+.45*Lee)*FMath::SmoothStep(0.,5.,AGL);
-    Result.TurbulenceNED=Amplitude*FVector(.7*E1+.3*E2,.7*E3-.3*E1,.55*E2+.2*E3);
+    const FVector NoisePosition(Advected.X*.018,Advected.Y*.018,Altitude*.018+Seconds*.025);
+    auto Eddy=[&](const FVector& Offset)
+    {
+        return .72*FMath::PerlinNoise3D(NoisePosition+Offset)
+            +.28*FMath::PerlinNoise3D(NoisePosition*2.71+Offset*1.37);
+    };
+    const double Amplitude=Weather.Turbulence*Weather.WindSpeedMps*(.3+.5*FMath::Exp(-AGL/65.))*FMath::SmoothStep(0.,5.,AGL);
+    Result.TurbulenceNED=Amplitude*FVector(Eddy({13.2,6.8,32.1}),Eddy({49.5,2.7,8.3}),.7*Eddy({7.1,91.6,17.4}))
+        +Local.TurbulenceNED+Thermal.TurbulenceNED;
     Result.VelocityNED+=Result.TurbulenceNED;
     return Result;
 }

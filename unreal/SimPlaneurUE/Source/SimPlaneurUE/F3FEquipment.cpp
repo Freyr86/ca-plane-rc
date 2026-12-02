@@ -25,6 +25,7 @@ void ASlopeFlightPawn::SelectF3F()
     F3FRun.Invalidate(TEXT("F3F désactivé"));
     F3FPlacement=0;
     if(!bF3FEnabled) { SiteNotice=TEXT("F3F désactivé · parcours conservé"); return; }
+    StopChallengeCourse();
     bBungeeSelected=false;
     Bungee.Release();
     if(!F3FCircuit.Valid()) { F3FDraft=FF3FCourse(); F3FPlacement=1; }

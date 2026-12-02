@@ -1,6 +1,9 @@
 #include "SlopeFlightPawn.h"
+#include "POISites.h"
 #include "Airfield.h"
 #include "CirqueSite.h"
+#include "GondolaRoute.h"
+#include "GondolaLaunch.h"
 #include "PilotMovement.h"
 #include "Misc/ConfigCacheIni.h"
 #include "SlopeWorld.h"
@@ -160,6 +163,18 @@ ASlopeFlightPawn::ASlopeFlightPawn()
 FTransform ASlopeFlightPawn::MenuCameraPose() const
 {
     const double T = TourTime * UE_TWO_PI / 94.;
+    if (SelectedSite==5)
+    {
+        // Show the summit launch beside its station, with the valley ahead.
+        const FVector2D Aim=FMath::Lerp(GondolaLaunch::Pilot,Gondola::Arrival,.35)
+            +GondolaLaunch::Forward*700.;
+        const double Ground=ASlopeWorld::TerrainHeightCm(GondolaLaunch::Pilot.X,GondolaLaunch::Pilot.Y);
+        const FVector Look(Aim,Ground+150.);
+        const FVector2D Offset=GondolaLaunch::Point(-4500.-500.*FMath::Cos(T),3000.+1200.*FMath::Sin(T));
+        const FVector Eye(Offset,FMath::Max(Ground+3200.+300.*FMath::Cos(T),
+            ASlopeWorld::TerrainHeightCm(Offset.X,Offset.Y)+1200.));
+        return FTransform((Look-Eye).Rotation(),Eye);
+    }
     if (SelectedSite==4)
     {
         // Float behind the picnic area, looking over it towards the cirque.
@@ -274,6 +289,12 @@ void ASlopeFlightPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
         {
             OutResult.Rotation = FRotator(WalkPitch,LaunchHeading,0.f);
             OutResult.FOV = 75.f;
+            if(IsWalking() && !IsThrowing())
+            {
+                const double Strength=WalkingCameraMotionLevel==2?1.:WalkingCameraMotionLevel==1?.45:0.;
+                OutResult.Location+=FRotator(0,LaunchHeading,0).RotateVector(PilotLocomotion.CameraOffset(Strength));
+                OutResult.Rotation.Roll+=PilotLocomotion.CameraRoll(Strength);
+            }
         }
     }
     OutResult.PostProcessSettings.bOverride_AutoExposureMethod = true;
@@ -291,6 +312,8 @@ void ASlopeFlightPawn::BeginPlay()
     PosterPrint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_MenuAlpinePrint.M_MenuAlpinePrint"));
     ValleyAir::LoadSettings();
     PrepareFlightAudio();
+    InitializePilotLocomotion();
+    InitializeChallenges();
     LoadBungee();
     F3FCircuit.Load(GGameUserSettingsIni);
     int32 SavedResistance=0;
@@ -308,13 +331,16 @@ void ASlopeFlightPawn::BeginPlay()
     bLandingProof = FParse::Param(FCommandLine::Get(), TEXT("LandingProof"));
     bPilotProof = FParse::Param(FCommandLine::Get(), TEXT("PilotProof"));
     bCirqueProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("CirqueProof"));
+    bGondolaProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("GondolaProof"));
+    bPOIProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("POIProof"));
+    bExplorationProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("ExplorationProof"));
     bF3FProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("F3FProof"));
     bWeatherProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("WeatherProof"));
     bContactProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("ContactProof"));
     bCaptureSite = FParse::Param(FCommandLine::Get(), TEXT("CaptureSite"));
     bMeadowProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("MeadowProof"));
     bMenuProof = bSmokeMode && FParse::Param(FCommandLine::Get(), TEXT("MenuProof"));
-    bMenuOpen = !bSmokeMode || bMenuProof || bTutorialProof;
+    bMenuOpen = !bSmokeMode || bMenuProof || bTutorialProof || bExplorationProof;
     bStartedFlight = !bMenuOpen;
     SetActorHiddenInGame(bMenuOpen);
     Radio.Initialize();
@@ -615,6 +641,7 @@ void ASlopeFlightPawn::ReadControls(float DeltaSeconds)
 
 void ASlopeFlightPawn::ToggleNoclip()
 {
+    ResetPilotLocomotion();
     if (!bNoclip)
     {
         FMinimalViewInfo View;
@@ -625,6 +652,7 @@ void ASlopeFlightPawn::ToggleNoclip()
         NoclipRotation.Roll=0.f;
         SiteNotice.Reset();
         bNoclip=true;
+        ChallengeRun.Invalidate(TEXT("Vue libre activée"));
     }
     else if (!PlacePilotFromNoclip()) return;
     // Do not let an exploration key held at exit trigger a throw or a reset.
@@ -688,7 +716,7 @@ bool ASlopeFlightPawn::PlacePilotFromNoclip()
 
 void ASlopeFlightPawn::MoveWalking(float DeltaSeconds)
 {
-    if (!IsWalking() && !CanWalkInFlight() && !CanWalkAfterContact()) return;
+    if (!IsWalking() && !CanWalkInFlight() && !CanWalkAfterContact()) { ResetPilotLocomotion(); return; }
     auto* PC=CastChecked<APlayerController>(GetController());
     float Heading=LaunchHeading;
     if(CanWalkInFlight() || (CanWalkAfterContact() && !bLandingLookReleased))
@@ -712,13 +740,34 @@ void ASlopeFlightPawn::MoveWalking(float DeltaSeconds)
     const float Right=FMath::Clamp(float(Down(EKeys::D)||Down(EKeys::Right))-float(Down(EKeys::A)||Down(EKeys::Q)||Down(EKeys::Left))
         +Radio.Command(EGliderControl::Sidestep),-1.f,1.f);
     const FVector Direction=FRotator(0,Heading,0).RotateVector(FVector(Forward,Right,0).GetClampedToMaxSize(1.));
-    MovePilot(Direction,DeltaSeconds,Down(EKeys::LeftShift)||Down(EKeys::RightShift));
+    const bool Tracking=CanWalkInFlight();
+    const bool Sprint=!Tracking && (Down(EKeys::LeftShift)||Down(EKeys::RightShift)) && Forward>0.;
+    if(PilotLocomotion.Tracking!=Tracking)
+    {
+        ResetPilotLocomotion();
+        PilotLocomotion.Tracking=Tracking;
+    }
+    const double Dt=FMath::Clamp(double(DeltaSeconds),0.,.1);
+    const double Speed=PilotMovement::Speed(Tracking,Sprint);
+    const FVector Before=PilotPosition();
+    const FVector Travel=PilotLocomotion.Advance(Direction,Speed,Dt);
+    if(!MovePilotDistance(Travel)) PilotLocomotion.Block();
+    const bool Step=PilotLocomotion.Observe(Before,PilotPosition(),Dt,Speed);
+    if(Step && !Tracking) PlayPilotFootstep(Sprint);
 }
 
 void ASlopeFlightPawn::MovePilot(const FVector& Direction,float DeltaSeconds,bool Sprint)
 {
     if(!IsWalking() && !CanWalkInFlight() && !CanWalkAfterContact()) return;
     if (Direction.IsNearlyZero()) return;
+    const float Speed=PilotMovement::Speed(CanWalkInFlight(),Sprint);
+    MovePilotDistance(Direction.GetClampedToMaxSize(1.)*(Speed*FMath::Clamp(DeltaSeconds,0.f,.1f)));
+}
+
+bool ASlopeFlightPawn::MovePilotDistance(const FVector& Movement)
+{
+    if(!IsWalking() && !CanWalkInFlight() && !CanWalkAfterContact()) return false;
+    if(Movement.IsNearlyZero()) return true;
     if (CanWalkAfterContact() && !bLandingLookReleased)
     {
         // A voluntary step takes control away from automatic tracking, even
@@ -726,38 +775,37 @@ void ASlopeFlightPawn::MovePilot(const FVector& Direction,float DeltaSeconds,boo
         LookAtAircraftFromPilot(GetActorTransform());
         bLandingLookReleased=true;
     }
-    const float Speed=PilotMovement::Speed(CanWalkInFlight(),Sprint);
-    const FVector Movement=Direction.GetClampedToMaxSize(1.)*(Speed*FMath::Clamp(DeltaSeconds,0.f,.05f));
     // Short collision steps preserve slope/step checks at the faster sprint speed.
     const int32 Steps=FMath::Max(1,FMath::CeilToInt(Movement.Size()/25.));
     for(int32 I=0;I<Steps;++I)
     {
         const FVector Start=PilotPosition(), Desired=Start+Movement/Steps;
         if (Bungee.State == FBungeeLaunch::EState::Attached && FVector::Distance(Desired, Bungee.Anchor) > Bungee.MaximumLength()*100.)
-        { SiteNotice = TEXT("Allongement maximal · rapproche-toi de l’ancrage"); return; }
+        { SiteNotice = TEXT("Allongement maximal · rapproche-toi de l’ancrage"); return false; }
         FHitResult Ground;
-        if (!FindPilotGround(Desired,Ground) || Ground.ImpactNormal.Z<.55f) return;
+        if (!FindPilotGround(Desired,Ground) || Ground.ImpactNormal.Z<.55f) return false;
         FVector Reached;
-        if(!PilotMovement::ResolveStep(GetWorld(),this,Start,Ground.ImpactPoint,Reached)) return;
+        if(!PilotMovement::ResolveStep(GetWorld(),this,Start,Ground.ImpactPoint,Reached)) return false;
         PilotSite=Reached;
         PilotOffset=FVector2D::ZeroVector;
     }
+    return true;
 }
 
 void ASlopeFlightPawn::SwitchLaunchSite(int32 Step)
 {
     if (!bMenuOpen || !bModelReady) return;
     if(IsTutorialActive()) EndFirstFlightTutorial();
-    constexpr int32 Count=4;
-    const int32 Next=(SelectedSite-1+Step+Count)%Count+1;
-    const FVector Landing=Next==4 ? FVector(CirqueSite::Pilot,0) : Next==3 ? FVector(Airfield::Pilot,0) : Next==2 ? FVector(ASlopeWorld::ChaletX+430,ASlopeWorld::ChaletY,0)
+    constexpr int32 Count=5;
+    const int32 Next=((SelectedSite-1+Step%Count+Count)%Count)+1;
+    const FVector Landing=Next==5 ? FVector(GondolaLaunch::Pilot,0) : Next==4 ? FVector(CirqueSite::Pilot,0) : Next==3 ? FVector(Airfield::Pilot,0) : Next==2 ? FVector(ASlopeWorld::ChaletX+430,ASlopeWorld::ChaletY,0)
                                                                          : FVector(ASlopeWorld::PilotX,ASlopeWorld::PilotY,0);
     FHitResult Ground;
     if (!FindPilotGround(Landing,Ground)) return;
     SelectedSite=Next;
     PilotSite=Ground.ImpactPoint;
     PilotOffset=FVector2D::ZeroVector;
-    LaunchHeading=Next==4 ? CirqueSite::Heading : Next==3 ? 122.f : 0.f;
+    LaunchHeading=Next==5 ? GondolaLaunch::Heading : Next==4 ? CirqueSite::Heading : Next==3 ? 122.f : 0.f;
     WalkPitch=0;
     bStartedFlight=false;
     SiteNotice.Reset();
@@ -769,6 +817,17 @@ void ASlopeFlightPawn::ExploreScene()
     if(IsTutorialActive()) EndFirstFlightTutorial();
     Fly();
     if (!bMenuOpen && !bNoclip) ToggleNoclip();
+}
+
+void ASlopeFlightPawn::ExploreGondola(bool Arrival)
+{
+    if(!bMenuOpen || !bModelReady || !bAppearanceReady) return;
+    ExploreScene();
+    if(bMenuOpen || !bNoclip) return;
+    const auto& Station=Gondola::Station(Arrival?1:0);
+    NoclipPosition=Station.Point(2300.,-2200.,1300.);
+    NoclipPosition.Z=FMath::Max(NoclipPosition.Z,double(Gondola::SurfaceHeight(NoclipPosition.X,NoclipPosition.Y))+250.);
+    NoclipRotation=(Station.Point(0.,0.,250.)-NoclipPosition).Rotation();
 }
 
 void ASlopeFlightPawn::KeepNoclipAboveGround()
@@ -809,6 +868,7 @@ void ASlopeFlightPawn::OpenMenu()
 {
     APlayerController* PC = Cast<APlayerController>(GetController());
     if (!PC || !GEngine || !GEngine->GameViewport || Menu.IsValid()) return;
+    ResetPilotLocomotion();
     bMenuOpen = true;
     Elevator = Rudder = 0.f;
     SetActorHiddenInGame(true);
@@ -882,7 +942,9 @@ void ASlopeFlightPawn::ApplyModelSettings(FGliderLoading Setting, bool UseAilero
 
 void ASlopeFlightPawn::ResetFlight()
 {
+    ResetPilotLocomotion();
     F3FRun.Invalidate(TEXT("Vol interrompu"));
+    ChallengeRun.Invalidate(TEXT("Vol interrompu"));
     ClearGroundPhysics();
     Bungee.Release();
     bInBackpack = false;
@@ -894,7 +956,7 @@ void ASlopeFlightPawn::ResetFlight()
     Flight.Reset();
     // Historical smoke/contact captures keep their airborne fixture. Interactive
     // sessions and the menu proof always prepare a manual hand launch.
-    bHeldForLaunch = !bSmokeMode || bMenuProof || bBungeeProof || bWinchProof || bF3FProof || bTutorialProof;
+    bHeldForLaunch = !bSmokeMode || bMenuProof || bBungeeProof || bWinchProof || bF3FProof || bTutorialProof || bGondolaProof || bPOIProof || bExplorationProof;
     ThrowSeconds = -1.f;
     Elevator = Rudder = 0.f;
     if (bHeldForLaunch)
@@ -982,8 +1044,20 @@ void ASlopeFlightPawn::BeginHandLaunch()
 void ASlopeFlightPawn::AdvanceFlight(float DeltaSeconds)
 {
     if(bF3FProof && MenuProofStep>=4) return;
-    if(bGroundPhysics) { UpdateGroundPhysics(DeltaSeconds); return; }
-    if (!bModelReady || bMenuOpen || bNoclip) return;
+    if(bGroundPhysics)
+    {
+        UpdateGroundPhysics(DeltaSeconds);
+        if(bNoclip && bModelReady && !bMenuOpen) WeatherSeconds+=FMath::Clamp(DeltaSeconds,0.f,.05f);
+        return;
+    }
+    if (!bModelReady || bMenuOpen) return;
+    if(bNoclip)
+    {
+        // Exploring a living landscape keeps its weather/rotor clock running;
+        // the aircraft remains frozen and menus still pause the simulation.
+        WeatherSeconds+=FMath::Clamp(DeltaSeconds,0.f,.05f);
+        return;
+    }
     const double Aileron = Flight.HasAilerons() ? Radio.SteeringCommand(!AileronSteering[SelectedModel]) : 0.;
     if (bHeldForLaunch)
     {
@@ -1046,10 +1120,12 @@ void ASlopeFlightPawn::AdvanceFlight(float DeltaSeconds)
             FuselageCentre,SizeScale,Entry.WingRisePerSpan,Entry.Wheel,Entry.TipSweepCm,&Impact))
         {
             F3FRun.Invalidate(TEXT("Contact avant la fin de la manche"));
+            ChallengeRun.Invalidate(TEXT("Contact avant la fin du parcours"));
             BeginGroundPhysics(Contact,Impact,(Entry.BodyLengthCm>0.?Entry.BodyLengthCm:Entry.LengthCm),Entry.SpanCm,Entry.WingRisePerSpan,Entry.TipSweepCm,Entry.Wheel);
             UE_LOG(LogTemp,Display,TEXT("NATIVE_FLIGHT %d hit %s"),FlightId,*ContactKind.ToString());
             break;
         }
+        ChallengePhysics(PreviousPose,Flight.WorldPose(),FGliderDynamics::TimeStep);
     }
     const FTransform Current=Flight.WorldPose();
     if (Flight.IsStopped()) Flight.SetWind(ValleyAir::Velocity(Flight.PositionNED(), WeatherSeconds, &RidgeLift));
@@ -1112,9 +1188,10 @@ void ASlopeFlightPawn::Tick(float DeltaSeconds)
         if (!Menu.IsValid()) OpenMenu();
         else Menu->UpdateStartupPoster();
     }
-    else if (!bContactProof && !bBungeeProof && !bWinchProof && !bLandingProof && !bPilotProof && !bCirqueProof && !bWeatherProof && !bF3FProof && !bTutorialProof) ReadControls(DeltaSeconds);
+    else if (!bContactProof && !bBungeeProof && !bWinchProof && !bLandingProof && !bPilotProof && !bCirqueProof && !bGondolaProof && !bPOIProof && !bWeatherProof && !bF3FProof && !bTutorialProof && !bExplorationProof) ReadControls(DeltaSeconds);
     if(!IsTutorialActive() || IsBungeeTutorialActive()) UpdateEquipment(DeltaSeconds);
     UpdateF3F(DeltaSeconds);
+    UpdateChallengeVisuals();
     AdvanceFlight(DeltaSeconds);
     UpdateFirstFlightTutorial(DeltaSeconds);
     UpdateFlightAudio(DeltaSeconds);
@@ -1149,6 +1226,9 @@ void ASlopeFlightPawn::Tick(float DeltaSeconds)
         if (bLandingProof) { TestLanding(SmokeElapsed); return; }
         if (bPilotProof) { TestPilotMovement(SmokeElapsed); return; }
         if (bCirqueProof) { TestCirque(SmokeElapsed); return; }
+        if (bGondolaProof) { TestGondola(SmokeElapsed); return; }
+        if (bPOIProof) { TestPOIs(SmokeElapsed); return; }
+        if (bExplorationProof) { TestExploration(SmokeElapsed); return; }
         if (bF3FProof) { TestF3F(SmokeElapsed); return; }
         if (bWeatherProof) { TestWeather(SmokeElapsed); return; }
         if (bMenuProof) { TestMenu(SmokeElapsed); return; }
@@ -1205,6 +1285,10 @@ FString ASlopeFlightPawn::GetContactLabel() const
     if (ContactKind==TEXT("tree")) return TEXT("Arbre touché");
     if (ContactKind==TEXT("bench")) return TEXT("Contact banc");
     if (ContactKind==TEXT("mast")) return TEXT("Contact mât");
+    if (ContactKind==TEXT("gondola")) return TEXT("Contact télécabine");
+    if (ContactKind==TEXT("farm")) return TEXT("Contact ferme");
+    if (ContactKind==TEXT("wind_turbine")) return TEXT("Contact éolienne");
+    if (ContactKind==TEXT("wildlife")) return TEXT("Contact animal");
     if (ContactKind==TEXT("rock")) return TEXT("Contact rocher");
     if (ContactKind==TEXT("water")) return TEXT("Contact eau");
     return TEXT("Au sol");
